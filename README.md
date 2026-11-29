@@ -1,11 +1,13 @@
 # Sidereal
 
 > **AI-assisted project.** This codebase was created with [Claude](https://claude.com/claude-code)
-> (Anthropic), directed and reviewed by a human author. It has **never been loaded into
-> Resolume on macOS**, where it is loaded by [oxbow](https://github.com/stoatworks-labs/oxbow), a
-> real FFGL host that is not Resolume. On Windows the fleet's gate loads both plugins in Resolume
-> Arena 7.27.1 on a software renderer, checks their controls and renders through them; no one has
-> played a show with it. What's measured is measured by an offline harness that
+> (Anthropic), directed and reviewed by a human author. In Resolume on macOS it has **only been
+> driven through Arena's REST API**: v0.1.1 loads in Arena 7.29, and both plugins' eleven presets
+> are listed, recalled exactly and drawn there as stills, never watched moving. On macOS it is also
+> loaded by [oxbow](https://github.com/stoatworks-labs/oxbow), a real FFGL host that is not
+> Resolume. On Windows the fleet's gate loaded both plugins of v0.1.0 in Resolume Arena 7.27.1 on a
+> software renderer, checked their controls and rendered through them; v0.1.1 on Windows:
+> WINDOWS_PENDING. No one has played a show with it. What's measured is measured by an offline harness that
 > drives the real plugin class in a headless GL context on a synthetic clock, on this Mac's
 > GPU at two rasters, and reads the light back out of the plugin's own buffers and pixels.
 > Along a ray from a star, the gas's recombination light adds up to **0.996** and **1.001**
@@ -194,14 +196,94 @@ that would suit one target and drown the next.
 dust; Gas makes your clip's brightness the gas, so the stars light your logo as they lit the
 Pillars.
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu (the dropdown at the top of the panel) has eleven
+presets: six for **SW Sidereal**, under Sources, and five for **SW Sidereal Over**, under Video
+Effects. Sidereal has no Preset control, so all eleven are Arena-only. Each sets Target and
+Telescope and the controls named here; the rest go back to their defaults, apart from the ones
+it leaves alone (below).
+
+SW Sidereal:
+
+- **Pillars Webb**: the Pillars through Webb NIRCam. Translucent pillars in a blue haze, the
+  young stars inside them showing.
+- **Cosmic Cliffs Rough**: the Cosmic Cliffs as released, with Turbulence 1 and Haze 0.75: a
+  ragged crest with blue sky above it, nearer Webb's billowing ridge.
+- **Starfield Flight**: Gen Starfield at Seed 0, Fly 0.5, Stars 1, Drift 0: forward through
+  the Milky Way.
+- **Perseid Shower**: Gen Starfield at Seed 0, Meteors 0.75 (about thirty a minute), Meteor
+  Kind Shower: green trails, all from one radiant off the top left. The meteors are random, so
+  a still may show none.
+- **Horsehead Supernova Ready**: the Horsehead with SN Speed 0.8 and Light Echo 0.75, set for
+  a supernova on the drop. You press Supernova (a preset can't): the star peaks a fifth of a
+  second later and the echo sweeps down through the horse.
+- **Still Whirlpool**: the Whirlpool with Flow 0, so its arms stay as drawn, the companion at
+  the end of one.
+
+SW Sidereal Over:
+
+- **Behind the Cosmic Cliffs**: Clip As Behind, the Cosmic Cliffs through Webb NIRCam: your
+  clip behind the ridge, dimmed by its dust.
+- **Pillar Silhouettes**: Clip As Behind, the Pillars as released, Exposure 0: the nebula's
+  light all but goes and the pillars stand dark over your clip.
+- **Translucent Silhouettes**: the same through Webb NIRCam: the pillars go translucent and
+  your clip shows through them.
+- **Logo Lit from the Front**: Clip As Gas, the Pillars as released, Pan X 1 (which moves the
+  target's own gas aside), Drift 0, Light Angle 0.25: your clip's bright parts become gas, lit
+  face on by the star.
+- **Logo Lit from Above**: the same with Light Angle 0.5: lit from above, its shadows falling
+  down the frame.
+
+The two logo presets suit bright shapes on black; a busy full-frame picture becomes a wall of
+gas with little contrast. `presets/arena.json` has the exact names and values; the
+[user guide](docs/USER-GUIDE.md) says what each control does.
+
+There's nothing to install: the first time Arena or Avenue loads either plugin, it writes all
+eleven into `Documents/Resolume Arena/Presets/Sources/SW Sidereal/` and
+`Documents/Resolume Arena/Presets/Video Effects/SW Sidereal Over/` (Avenue's own folders in
+Avenue) before Resolume reads them. Loaded anywhere but Resolume, it writes nothing. No preset
+touches Zoom, Pan Y or Spin (your framing), or Pan X on the source; on the Over they leave Mix
+and Arena's Opacity alone too, but not Pan X, which the logo presets set to 1 and the other
+three put back in the middle. Fire Meteor and Supernova are events, never stored. Changing
+Target or Seed clears a meteor or supernova in progress, so a preset that changes either clears
+it too. Sidereal only replaces a preset it wrote and you haven't changed: edit one and yours
+stays, delete one and it stays gone. Delete a plugin's folder to get its presets back, or set
+`STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
 ## Status
 
-**v0.1.0, 25 October 2026: the first release, and early days.**
+**v0.1.1, and still early days.** v0.1.0, the first release, came out on 25 October 2026.
+v0.1.1 adds the presets above, and:
+
+- It no longer leaves Resolume's drawing state changed (the textures bound on all sixteen
+  units, its shader program, vertex buffers, framebuffers, pixel settings), when it loads and
+  unloads as well as when it draws; before, it could upset other layers and effects. And a
+  host that leaves a pixel-upload buffer bound no longer makes it draw nothing.
+- With Resolume's millisecond clock, a supernova pressed in the first moments after the clip
+  started vanished at once, and a meteor fired then never appeared. Both now carry on across
+  the switch to Resolume's clock.
+- If the clock jumps or steps back (scrubbing, a restart, a stall), meteors and a supernova no
+  longer jump ahead, rewind or vanish: they run on the same clamped clock as the camera.
+- SN Speed is a rate: moving it during a supernova only changes how fast it goes from then on.
+  Before, 20 to 200 days a second at day 40 jumped it to day 403.
+- Automating Seed costs about 0.2 ms of CPU a frame instead of about 7 ms: the telescope's
+  tables are rebuilt only when the telescope or the kind of light the target is stretched to
+  changes, not at every step of Seed or Target.
+- The log is written even if your home folder's name contains an apostrophe, and no shell
+  command runs inside Resolume. The log folder waits for the plugin's graphics set-up; inside
+  Resolume the first instance also writes the presets.
+
+**macOS, v0.1.1 in Resolume Arena 7.29**: Resolume has only driven it through its REST API.
+Both plugins load, and every one of the eleven presets is listed under SW Sidereal or SW
+Sidereal Over and recalls exactly the values `presets/arena.json` asks for, read back through
+the API. Each was drawn there as a still (the Over's on a test picture); none was watched
+moving, so the events, and the fixes above, are proven by the harness, not in Resolume.
 
 ### Measured offline, on macOS
 
 `tools/verify.sh` passes on this machine (Apple M4 Max, macOS 26.4.1) against a fresh universal
-Release build (25 October 2026, under eight minutes). It runs every picture check at **two rasters**, 1280×720 and 320×180
+Release build (29 November 2026, for v0.1.1). It runs every picture check at **two rasters**, 1280×720 and 320×180
 (except where a check says otherwise), and five of them again on **Apple's software
 renderer** at 320×180. What it establishes:
 
@@ -223,13 +305,20 @@ renderer** at 320×180. What it establishes:
 | `--meteorcurve` | the classical curve peaks at x = 1.00000 at height 1, is gone at x = 3; 24 shower meteors all on their radiant lines to **8e-8**; **960** presses of Fire Meteor, sporadic and shower, each a fireball (peak 40 or more) lasting **0.92 s** or longer with its trail on a 4:3 picture |
 | `--palette` | each narrow band passes its own line; every filter of every telescope stretched to its own light to **2e-16**; unbalanced keys make an equal signal grey, balanced ones a 5800 K star; the tables are the exact sums to a float's rounding |
 | `--targets` | every target at its defaults, 640×360: the dimmest's 99th percentile **0.34** (floor 0.18; the Pleiades was 0.09 before its fix), none with over **0.83%** of its pixels clipped (limit 2%) |
-| `--names`, `--state`, `--resize`, `--alpha` | names under 16 characters and unique, the GLSL's sizes, rows and hook bits the C++'s; the host's blend, viewport and units back as found; a resized instance **0** different from a fresh one; the Over at Mix 0 returns the clip, its alpha mix(clip, 1, Mix) |
+| `--names`, `--state`, `--resize`, `--alpha` | names under 16 characters and unique, the GLSL's sizes, rows and hook bits the C++'s; the host's blend and viewport back as found, no texture of the plugin's left on units 0–15 and the host's own on unit 3 put back (v0.1.0 cleared it); a resized instance **0** different from a fresh one; the Over at Mix 0 returns the clip, its alpha mix(clip, 1, Mix) |
+| `--glstate` | from v0.1.1: a host state as far from the default as one can make (blending on with a MAX equation, culling, a scissor, depth on, its own program, vertex array and array buffer, a texture on each of units 0–15 with unit 5 active, a pixel-unpack buffer bound, odd pixel-store values, a clear colour) comes back unchanged from InitGL, two frames and DeInitGL, in both plugins, and the frame drawn in it is the default state's, float for float. v0.1.0 drew nothing there: **230,400** of 230,400 floats differed |
+| `--diag` | from v0.1.1: twenty constructions of both plugins, the slowest under 2 ms, make nothing on disk outside Resolume; InitGL then makes the log folder and writes to it through a path with an apostrophe in it (v0.1.0's shell command made no folder and wrote no log) |
+| `--hostclock` | from v0.1.1: Resolume's clock as it arrives, milliseconds from 88,113,550, each instant drawn three times and paced on the wall, with Supernova and Fire Meteor pressed before the plugin has settled on the unit: after the switch the supernova still shines, day **12.34** at the end (v0.1.0's went out, at day 1,762,272), and the meteor is still in the sky (v0.1.0's was gone); both plugins |
+| `--events` | from v0.1.1: SN Speed moved from 20 to 200 days a second at day 40 puts the next frame at day **43.33** (v0.1.0: 403.3); a 0.5 s step back of the host's clock holds the day, a 3 s leap moves it **0.20** days, one clamped frame's worth (v0.1.0: rewound, and 6.03 ahead); a meteor survives the host stepping back to before it was fired |
+| `--seedsweep` | from v0.1.1: Seed stepping a thousandth a frame on Gen Nebula costs **0.23 ms** of CPU a frame, against 0.20 ms with it still (limit: still + 1 ms; v0.1.0: 7.01 ms) |
 | `--pipe` | both plugins: 2.5 frames in, exactly 2 out; a closed stdout (`\| head -c 1`) exits 1, not 141 |
+| repeat draws | from v0.1.1: 120 frames of Gen Starfield with everything moving (Drift, Flow, Fly, a shower, a pressed meteor, a supernova), each drawn once and then three times at one host time, as Resolume draws for its preview, output and thumbnails: the same **6,912,000** bytes, both plugins |
 | `--negative` | **13** deliberately wrong models, **13** caught |
 | mutation | **18** one-character mutants of the shipped GLSL and C++, **18** caught |
 | `tools/sweep.py` | all **30** controls of the source and **32** of the Over that have pixels measurably change the picture |
 | shaders | all 6 compile through `glslc`, not merely through Apple's driver |
 | the bundles | both universal (`x86_64 arm64`), export `plugMain`, ad-hoc sign; `oxbow` reports `SW Sidereal` / `SD01` / `source` and `SW Sidereal Over` / `SD02` / `effect` and renders through both |
+| Arena presets | from v0.1.1: the preset XML compiled into both plugins is what `presets/arena.json` says (the preset kit's `build . --check`) |
 
 Render cost, GPU time by `GL_TIME_ELAPSED`, median of 60 frames after a warm-up, from
 verify.sh's own run on an M4 Max: the Pillars **0.96 ms** at 720p, **1.98 ms** at 1080p,
@@ -240,8 +329,10 @@ macOS figures only.
 
 ### In Resolume, on Windows
 
-The fleet's Arena gate (`plugin-bench`, on win-lab: Resolume Arena 7.27.1 under Mesa's llvmpipe
-software renderer) takes CI's build of the release code: both DLLs load, both plugins register
+v0.1.1 on Windows: WINDOWS_PENDING.
+
+For v0.1.0, the fleet's Arena gate (`plugin-bench`, on win-lab: Resolume Arena 7.27.1 under Mesa's llvmpipe
+software renderer) took CI's build of the release code: both DLLs load, both plugins register
 (`SD01` a source, `SD02` an effect) and appear in Arena's lists, all 35 and 38 controls match their
 names, order, types, ranges and defaults (the Over's include Arena's own Opacity), the names at
 FFGL's 16-character limit come through whole, each renders a frame with content, and Arena logged
@@ -252,7 +343,7 @@ or a supernova, which a still never has. A first run, on the build before the gu
 everything but a row missing from the expectation. Software rendering says nothing about a GPU or
 about speed, and nobody has played a show with it.
 
-### Found before release, and fixed
+### Found before the first release, and fixed
 
 Writing the user guide meant rendering every claim in it, and that turned up what the checks
 hadn't looked at. Each fix has a comment in the code saying what it was, and AGENTS.md has the
@@ -266,9 +357,10 @@ two stops below every other telescope.
 
 ### Not established
 
-It's **never been loaded into Resolume on macOS**; there it has only run in `oxbow`, the
-fleet's own FFGL test host. I haven't seen how the events feel on a show, or how it runs on
-anything slower than this Mac.
+**In Resolume on macOS it has only been driven through Arena's REST API** (above): both
+plugins load, and their presets list, recall and draw as stills. Otherwise it has run in
+`oxbow`, the fleet's own FFGL test host. I haven't seen it moving in Arena's own window, how
+the events feel on a show, or how it runs on anything slower than this Mac.
 
 **The pictures are like the releases, not copies of them.** The Pillars, Cosmic Cliffs and
 Horsehead are traced from their releases and land recognisably; the rest are built from what
@@ -291,7 +383,7 @@ hard photons, not computed from oxygen's cooling; the faces of the gas towards u
 a height field of its column; meteors appear through space telescopes, which are above the
 air and would see none.
 
-There's a user guide and a [browser demo](#browser-demo), but no OpenFX port, no presets and no audio drive yet.
+There's a user guide and a [browser demo](#browser-demo), but no OpenFX port, no Preset control (the eleven presets are only in Resolume's own menu) and no audio drive yet.
 
 ## Browser demo
 
@@ -349,10 +441,15 @@ tools/verify.sh
 
 Everything: shader hygiene, `glslc`, a fresh universal build with no warnings, both bundles
 through lipo, the plist, an ad-hoc signature and `oxbow`, every check at both rasters, five
-again on the software renderer, the pipe contract, the negative controls, the mutants, the
-sweep and the bench. Under eight minutes on this Mac, most of it the mutants' builds. In a sandboxed Claude
+again on the software renderer, the pipe contract, the repeat draws, the negative controls, the
+mutants, the sweep, the Arena presets and the bench. Under eight minutes on this Mac, most of it the mutants' builds. In a sandboxed Claude
 session set `TMPDIR` to a writable scratch directory first. `CLAUDE.md` has the harness's
 commands.
+
+The presets in Resolume's menu are written by hand in `presets/arena.json`.
+`arena_presets.py build .`, from the fleet's preset kit (stoatworks-backend/resolume-presets),
+turns that into the XML under `presets/arena/`, which is committed and compiled into both
+plugins, and `tools/verify.sh` checks it is current.
 
 <!-- attributions:start -->
 This project is built on other people's work — see [ATTRIBUTIONS.md](ATTRIBUTIONS.md).

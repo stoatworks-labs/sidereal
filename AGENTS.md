@@ -25,6 +25,11 @@ nebula, dimmed by its dust) or makes the clip's brightness the gas (Gas). The na
 **Sidereal** ("of the stars"), eight letters so that `SW Sidereal Over` is exactly FFGL's
 sixteen. Both decided without asking, as the brief says; cheap to change before a release.
 
+Public at github.com/stoatworks-labs/sidereal, released at **v0.1.0** on 2026-10-25. **v0.1.1**
+adds Arena-native presets (eleven, *Arena-native presets* below) and the fixes under *Resolume's
+habits, found for v0.1.1* in the traps. On macOS Resolume has only driven it through its REST
+API (the presets); v0.1.1 on Windows: WINDOWS_PENDING.
+
 ## The model
 
 ### A picture is flat, the gas is not
@@ -145,7 +150,10 @@ speed (Na/Fe slow, Mg/O fast), a green [O I] train for fast bright ones. The sup
 Nadyozhin's decay heating with γ-ray escape (T0 35 d) and positrons, Arnett's diffusion
 (τ_m 13 d) integrated stably (the e^{(t/τ)²} growth would overflow at day 400 if done
 literally), a remnant on a compressed clock (60 light-curve days to Sedov-Taylor), and a
-light echo off a dust sheet in front: delay (√(ρ² + z²) − z)/c.
+light echo off a dust sheet in front: delay (√(ρ² + z²) − z)/c. From v0.1.1 both run on the
+events' clock, `eventTime` (see *Resolume's habits* in the traps), and the supernova's day
+advances by dt × SN Speed each frame: SN Speed is a rate, not a scale on the time since the
+press.
 
 ### Display
 
@@ -219,6 +227,88 @@ comment saying what it was:
 - **Hubble Infrared was two stops darker** than any other telescope on a nebula: broad bands
   catch little line light. Instruments carry an exposure offset; it has +1.5.
 
+### Resolume's habits, found for v0.1.1
+
+The fleet sweep of what Arena 7.29 does to a plugin. Each was a real defect, and each has a
+check that fails on v0.1.0's code (the sweep's runs of the old code are where the "v0.1.0"
+figures come from).
+
+- **The host's GL state came back as defaults, or not at all.** v0.1.0's guard (radar's, by
+  way of vectrix and resolume-scopes) saved what the passes changed and assumed the rest came
+  back as a default: it left the composite's program bound, the unpack alignment at the 1 its
+  tables are uploaded with, and units 0 to 11 cleared, the host's own texture on unit 3 with
+  them (`--state` now checks unit 3). InitGL had no guard: compiling through ffglex and
+  building the quad left the vertex array and the array buffer at 0, and the light curve's
+  upload cleared the active unit and set the pixel store. And with a host's pixel-unpack
+  buffer bound, every table upload read from the host's buffer: every frame failed
+  (`--glstate`: 230,400 of 230,400 floats differed from a clean run). **`HostGLState`
+  (`GLState.h`: the fleet's, downlink's, widened to the 16 units the composite reaches past)
+  wraps InitGL, ProcessOpenGL and DeInitGL.** It saves the viewport, clear colour, colour mask,
+  blend, depth, scissor and cull enables, the blend function and equation, program, vertex
+  array, array buffer, draw and read framebuffers, the pixel-unpack buffer, the pixel store
+  (pack and unpack alignment, row length, skips), the active unit and units 0 to 15 on entry,
+  and puts them all back on every return; meanwhile blend, depth, scissor and cull are off, all
+  channels are written, no unpack buffer is bound and the pixel store is tight. `--glstate`
+  hands it the dirtiest state the fleet knows (a MAX blend equation, front-face culling, a
+  quarter-frame scissor, a texture on every unit with unit 5 active, an unpack buffer bound)
+  and compares the state after InitGL, two frames and DeInitGL, and the picture, float for
+  float.
+- **The events ran on the host's raw clock; the camera on a clamped one.** `dt` was clamped to
+  [0, 0.1] s, but the meteors and the supernova read `now` itself. With Resolume's millisecond
+  clock, `now` leaps from a fraction of a second (the wall clock, before the vote settles) to
+  88,000-odd at the switch: a supernova pressed in the first frames went straight to day
+  1,762,272 (gone) and a meteor fired then was never drawn (`--hostclock`). A 0.5 s step back
+  ran the supernova backwards and hid the meteors until the clock caught up; a 3 s leap moved
+  the day 6.03 (`--events`). **The events now run on `eventTime = now + eventOffset`**, where
+  the offset takes up whatever the clamp threw away (`eventOffset += dt − step`), the switch
+  included; it is exactly 0 on a steady clock, so nothing moves there. After: day 12.34 at the
+  end of `--hostclock`, the meteor still in the sky; a leap moves the day 0.20 (one clamped
+  frame, 0.1 s at the check's 2 days a second), a step back holds it, and a meteor survives a
+  step back to before it was fired.
+- **SN Speed scaled the time since the press.** `days = (now − novaStart) × daysPerSecond`, so
+  20 → 200 at day 40 jumped to day 403.3 and 200 → 2 ran it back to day 4. **The day now
+  advances by `dt × daysPerSecond`** in `Events::Advance` (43.33 after that move). A repeat
+  draw has dt 0, so it moves nothing.
+- **The palette was keyed on the scene.** Every Seed step on a generative target (a new scene,
+  the same mix) built the instrument's palette and the Hubble Narrow reference again, two
+  `BuildPalette` calls and five table uploads: 7.01 ms of CPU a frame while Seed moved, against
+  0.20 still (`--seedsweep`, Gen Nebula, this thread's CPU time in ProcessOpenGL). **It is keyed
+  on (instrument, mix)** (`sameMix`), the reference cached per mix: 0.23 ms. The "target" log
+  line is written once a target, not once a scene: a Seed on an LFO wrote sixty lines a second.
+- **The log folder came from a shell.** `std::system( "mkdir -p '<path>'" )` spawned a shell
+  inside the host, and a quote in the path (an apostrophe in a home folder's name) closed the
+  quoted word early: no folder, no log, and the log is what says which shader failed.
+  **`createDirectories` uses mkdir(2) a component at a time**, and the constructor never calls
+  `diag::init` (InitGL does, under its `HostGLState`). `--diag` constructs both plugins twenty
+  times (the slowest under 2 ms; Arena 7.29 deletes the SDK's prototype mid-instantiateGL behind
+  a slow constructor) with `SIDEREAL_LOG_DIR` naming a folder that must not exist after them,
+  then runs InitGL through `the operator's/logs`, two levels down. The log is armed once per
+  process, so `--diag` has to be its process's first InitGL: verify.sh runs every check in its
+  own process. The one thing the constructor does that may touch the disk is `installBundled`
+  (the presets), only inside Arena or Avenue; its logger (`presetLog`) calls `diag::init`
+  itself so the line isn't lost.
+- **Repeat draws.** Resolume draws each instant two or more times at one SetTime (preview,
+  output, thumbnails); anything stepped per call rather than per elapsed time would run fast,
+  and until v0.1.1 nothing checked it. `--repeat N`
+  draws every frame N times at one host time, and verify.sh's "Repeat draws" step renders 120
+  frames of Gen Starfield with everything moving (Drift, Flow, Fly, Meteors 1, a pressed meteor
+  and a supernova at SN Speed 1) once and three times, both plugins: the same 6,912,000 bytes.
+
+Traps found doing it:
+
+- **make compares timestamps to the second.** When swapping old sources back in to prove a
+  check fails on them, delete the `.o` files in `sidereal_core`, `SiderealEffect`,
+  `SiderealSource` and `sdtest` first: a mixed build gives false results either way.
+- **Anything timed from an event's start must use `eventTime`, never `now`.** The sprite pass's
+  meteor `elapsed` read `now` and had to move with the events; a new event-timed quantity on
+  `now` reopens the switch bug.
+- **A palette input other than the instrument or the mix must be added to the palette key**
+  (`sameMix`, and the port's), or changing it won't rebuild the tables.
+- **A natively built plugin class needs the installer stub.** The constructor calls
+  `installBundled`, so the crosscheck's native build links
+  `demo/tools/crosscheck/arena_presets_stub.cpp` in place of `source/ArenaPresets.cpp`; any
+  other harness that compiles `Sidereal.cpp` on its own needs the same.
+
 ## Would this hold on another rasteriser, at another raster?
 
 | check | rasters | why it holds / the tolerance's source |
@@ -233,6 +323,12 @@ comment saying what it was:
 | `--echo` | both | 0.01 frame heights (the curve's peak is flat to 1% over two days) plus a pixel |
 | `--meteor` | both | two frames, plus the 0.12 s wake that delays the summed light's peak |
 | `--alpha` | both, software | exact on the GPU; 6e-8 on the software renderer, under the 1e-6 bound |
+| `--glstate` | 320×180 | exact: every item handed back is API state, not raster; the picture is compared float for float against a default-state run at the same raster |
+| `--diag` | none drawn (InitGL needs a context) | a 2 ms bound on the slowest of twenty constructions, against a shell's several ms; the folder test is a path, not a measurement |
+| `--hostclock` | 160×90 | the unit vote by instant 12 and the clock to 1e-6 s; the supernova's day within 25% of the expected (one step is lost at the switch), its move across the switch at most a clamped frame's |
+| `--events` | 160×90 | the day to 1e-6 (it is arithmetic on dt); a leap at most a clamped frame's; a meteor's light after a step back at least half what it was |
+| `--seedsweep` | 160×90 | CPU time, not pixels: the moving median within 1 ms of the still one, a margin the old code's 7 ms could not hide in |
+| repeat draws (verify.sh) | 160×90 | byte-identical: a repeat is the same arithmetic on the same inputs, so any difference is a step taken per call |
 | offline checks | none | double precision; tolerances are the references' own (CCM's table rounding, Wright's four figures) |
 
 ## Negative controls and mutants
@@ -254,6 +350,12 @@ tail's second term (`--hardness`); Ω_m 0.4 (`--cosmology`); Arnett's prefactor
 (`--supernova`); the meteor curve, a shower meteor off its radiant (`--meteorcurve`); each
 filter stretched to twice its own light (`--palette`).
 
+v0.1.1 leaves both sets as they were (13 negative controls, 18 mutants, all caught). Its new
+checks have no perturbation bits: each was proven by running it against v0.1.0's sources
+instead (`--glstate`, `--diag`, `--hostclock`, `--events`, `--seedsweep` and `--state`'s unit 3
+all fail there; see the trap about make's timestamps). The sweep still finds all 30 and 32
+controls alive.
+
 ## Verified, assumed, tuned
 
 **Verified** (numbers in the README): the photon budget; the zones' order; the core against
@@ -261,6 +363,14 @@ wavelength; the spikes' count, angles and law; reddening through each filter; pa
 CPU and the shaders; the lens's surface brightness and Einstein radius; the light echo's
 paraboloid; the meteor's peak and end; the Planck series; CCM; the cosmology; Arnett's rule
 and the Ia tail; the palette's gains and balance; GL state; resize; alpha; the pipe contract.
+From v0.1.1: the host's GL state handed back through InitGL, frames and DeInitGL, and none of it
+reaching the picture; a constructor that touches no disk outside Resolume and a log folder made
+through a quoted path; the events across Resolume's clock switch, a step back and a leap; SN
+Speed as a rate; a Seed sweep's CPU cost; repeat draws byte-identical; the compiled-in preset
+XML current against `presets/arena.json`. In Arena 7.29 on macOS, through its REST API: both
+plugins load, all eleven presets are listed and each recalls exactly (`arena_presets.py
+check`), and each was drawn there as a still (`arena_presets.py shots`). None was checked
+moving.
 
 **Assumed** (physics simplified on purpose): flatland with thicknesses; straight 3D paths
 lengthened by d3/r; [O III] normalised to hardness, not cooling; haze opacity at 20%; faces
@@ -291,7 +401,10 @@ exposure and stretch, the continuum normalisations' constants, the galaxies' gai
 - Faint-star density against raster: at 320×180 the PSF floor makes rich fields crowd.
 - Audio: none. Resolume can map Fire Meteor and Supernova to its own audio and BPM; a built-in
   onset drive (regauss's) is the obvious v0.2.
-- Presets beyond the targets: Resolume saves parameter presets itself; nothing shipped.
+- No Preset control: v0.1.1's eleven presets are Arena-native only (below), and Resolume saves
+  parameter presets itself.
+- Found in the v0.1.1 sweep, not fixed: small per-frame heap allocations, and the sprite table
+  uploaded every frame. Both negligible.
 
 ## The browser demo
 
@@ -307,7 +420,10 @@ the assembly included. Everything the shaders read is built in JavaScript. The P
 `demo/plugin.js` is Physics.cpp (BuildPalette and everything under it, the light curve, the
 cosmology), Controls.cpp, Scene.cpp (every target, and the PCG32 behind them with its 64-bit state
 in BigInt) and Events.cpp; the FRAME block is ProcessOpenGL's CPU half, as a class whose `frame()`
-returns the uploads and the uniforms, so the GL code only binds and draws. JavaScript has no erfc
+returns the uploads and the uniforms, so the GL code only binds and draws. From v0.1.1 the FRAME
+block carries the events' clock (`eventTime`, `eventOffset`, and the sprite pass's meteors timed
+from it) and keys the palette on (instrument, mix) with the Hubble Narrow reference cached per mix,
+as Sidereal.cpp does; the PORT block's Events has SN Speed as a rate. JavaScript has no erfc
 or tgamma: the port carries fdlibm's erfc and a Lanczos gamma (only ever asked for Γ(8) and Γ(4.4)).
 The C++'s float arithmetic is written `f32( ... )` an operation at a time.
 
@@ -321,7 +437,8 @@ two minutes; `CROSSCHECK_KEEP=dir` keeps the printouts):
   relative.
 - uniforms.cpp against frames.mjs, the FRAME block: the real class in a CGL context through 4,430
   frames of both plugins, with Sidereal.cpp compiled `-DglTexImage2D=recordTexImage2D` so every
-  table it uploads is printed at the call. Every uniform of all four programs is identical to the
+  table it uploads is printed at the call, and `arena_presets_stub.cpp` linked in place of the
+  preset installer (from v0.1.1 the constructor calls `installBundled`). Every uniform of all four programs is identical to the
   bit; the palettes, outlines and light curve are identical; 68 of 2,061,928 element and sprite
   table values are 1 ulp apart.
 - compare.py's limits (floats 64 ulps, doubles 1e-10 relative) are a libm's reach, not a port
@@ -355,7 +472,9 @@ identical, every other one within one level of 255.
 - `std::cos` of a float is `cosf`, and `g.bulgeAxis * g.bulgeAxis * si` is a float product before it
   meets a double: those are where a careless port drifts by an ulp.
 
-**Gaps the page states**: the clock's seconds-or-milliseconds vote is not ported; Fire Meteor and
+**Gaps the page states**: the clock's seconds-or-milliseconds vote is not ported (still true in
+v0.1.1, though the events' clock that absorbs the switch is); the Arena presets are not on the
+page (they are Resolume's menu, not a control); Fire Meteor and
 Supernova are toggles the page releases after a frame; the harness hooks are not ported; the
 palette tables and light curve fall back to half float without OES_texture_float_linear; the sprite
 pass's vertex texture fetch is lowp in GLSL ES unless the driver ignores that; no audio (the plugin
@@ -367,8 +486,57 @@ plugin frame into a framebuffer of yours, which is how the pixel comparison abov
 `renderer.stats` is what the status line shows. `?plugin=over`, `?embed=1` and every control id as a
 query parameter work.
 
+## Arena-native presets (v0.1.1)
+
+Eleven presets in Resolume's own preset menu, written by the fleet kit
+(`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`). **SW Sidereal**, under
+Sources: Pillars Webb (Webb NIRCam), Cosmic Cliffs Rough (Turbulence 1, Haze 0.75), Starfield
+Flight (Gen Starfield, Seed 0, Fly 0.5, Stars 1, Drift 0), Perseid Shower (Gen Starfield, Seed 0,
+Meteors 0.75, Shower, Fly 0), Horsehead Supernova Ready (SN Speed 0.8, Light Echo 0.75) and Still
+Whirlpool (Flow 0). **SW Sidereal Over**, under Video Effects: Behind the Cosmic Cliffs (Behind,
+Webb NIRCam), Pillar Silhouettes (Behind, the Pillars as released, Exposure 0), Translucent
+Silhouettes (the same through Webb NIRCam), Logo Lit from the Front and Logo Lit from Above (Gas,
+the Pillars, Pan X 1, Drift 0, Light Angle 0.25 and 0.5). Each sets Target and Telescope. One
+ledger, keyed `SD01`, for both plugins (`arena_presets_embed(sidereal_core … SD01)`: the core is
+shared, so whichever plugin is constructed first writes all eleven).
+
+- **There is no Preset control, so every preset is Arena-only and `presets/arena.json` is
+  written by hand.** Edit it, then run
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`,
+  which writes `presets/arena/**.xml`. `cmake/ArenaPresets.cmake` compiles that in, so commit
+  both: the build needs nothing but CMake. verify.sh's "Arena presets" step runs the kit's
+  `build . --check` and fails if the XML is stale; it is skipped loudly when the kit is missing
+  (`ARENA_PRESETS_KIT` overrides the path).
+- **Choices are written by option NAME** ("Gen Starfield", "Webb NIRCam", "Gas"), looked up in
+  `presets/arena-schema.json`'s stored values, never by position.
+- **`keep` (no preset touches them):** the source's Zoom, Pan X, Pan Y and Spin (framing); the
+  Over's Zoom, Pan Y, Spin, Mix and Arena's Opacity. Pan X is not kept on the Over: the logo
+  presets set it to move the target's own gas aside, so the other three put it back to 0.5.
+  Every other control a preset doesn't name goes to its default. The About block is text and
+  buttons: never carried.
+- **Fire Meteor and Supernova are events and never stored**, so Horsehead Supernova Ready waits
+  for a press. Changing Target or Seed clears an event in progress (a new `sceneKey`), so a
+  preset that changes either does too. Perseid Shower's meteors are random: a still (`shots`)
+  may show none.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>` re-reads both plugins'
+  control lists into `presets/arena-schema.json` (redo it when a control changes); `check` and
+  `shots` need Arena restarted on the new build, because it reads the preset folder once, at
+  startup.
+- **The install:** the constructor calls `installBundled` once per process, only inside Arena
+  or Avenue. It replaces only a preset it wrote and the user hasn't edited, and never deletes
+  one, so a renamed or dropped preset stays on users' disks: keep the names stable. A deleted
+  group folder is written again. `STOATWORKS_ARENA_PRESETS=off` stops it.
+  `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the kit's
+  `sync.sh`: fix the master, never here. The crosscheck links its stub instead (above).
+- Names are file names: Arena drops commas from a listed name, and the kit's `build` refuses
+  one.
+- In Arena 7.29 on macOS all eleven were listed, recalled exactly and drawn as stills (the
+  Over's on the kit's test picture), never watched moving.
+
 ## Not done
 
-Never loaded into Resolume on macOS. No OpenFX port, presets or audio drive.
-Released as v0.1.0 (public repo, site page and user guide); the Windows build is gated in
-Arena on win-lab by plugin-bench's `arena/expect/sidereal.json`.
+In Resolume on macOS, only driven through Arena's REST API (the presets, above): the v0.1.1
+fixes are proven by the harness against what Arena does, not watched in Arena. No OpenFX port,
+Preset control or audio drive. Released as v0.1.0 (public repo, site page and user guide);
+v0.1.1 is next. The Windows build is gated in Arena on win-lab by plugin-bench's
+`arena/expect/sidereal.json` (v0.1.0 passed); v0.1.1 on Windows: WINDOWS_PENDING.

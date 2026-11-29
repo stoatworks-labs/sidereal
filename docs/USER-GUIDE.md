@@ -23,7 +23,7 @@ the same pillars through Webb NIRCam (Telescope Webb NIRCam). Bottom left, the W
 Whirlpool). Bottom right, Webb's First Deep Field (Target First Deep). Each panel is a whole
 1280 × 720 frame at reduced size.*
 
-> **Before you rely on this:** it's at **v0.1.0**, the first release, and early days. Everything
+> **Before you rely on this:** this is **v0.1.1**, and it's still early days. Everything
 > below was rendered and measured offline by a harness (`sdtest`) that drives the plugins' own class
 > in a headless GL context on a synthetic clock, and `tools/verify.sh` passes on macOS 26 on an Apple
 > M4 Max, with its picture checks at 1280×720 and 320×180 on the GPU and five of them again on Apple's
@@ -36,26 +36,34 @@ Whirlpool). Bottom right, Webb's First Deep Field (Target First Deep). Each pane
 > pixel of its radius, and a light echo's ring at 0.3424 frame heights against the geometry's 0.3428.
 > Thirteen models broken on purpose and eighteen one-character changes to the shipped code are all
 > caught, every target shows something at its defaults, and all 30 of the source's controls and 32
-> of the Over's changed the picture in the harness's sweep. The only host it's been run in on a Mac is the fleet's own test host, `oxbow`,
-> which loads the two as `SW Sidereal` (`SD01`, a source) and `SW Sidereal Over` (`SD02`, an effect)
-> and renders through both, so it has **never been loaded into Resolume on macOS**.
+> of the Over's changed the picture in the harness's sweep. On a Mac, **Resolume has only driven
+> v0.1.1 through Arena's REST API**: both plugins load in Arena 7.29, and their eleven presets are
+> listed, each recalls exactly, and each was drawn there as a still, never watched moving. The
+> fleet's own test host, `oxbow`, loads the two as `SW Sidereal` (`SD01`, a source) and
+> `SW Sidereal Over` (`SD02`, an effect) and renders through both.
 >
-> **On Windows** it has been in Resolume. The fleet's Arena gate ran CI's build of the release code
-> in Resolume Arena 7.27.1 on win-lab, on software rendering with no GPU: both plugins load,
+> **On Windows** a build of v0.1.0 has been in Resolume. The fleet's Arena gate ran CI's build of
+> that release in Resolume Arena 7.27.1 on win-lab, on software rendering with no GPU: both plugins load,
 > register (`SD01` a source, `SD02` an effect) and render, every control matches its name, order,
 > type, range and default, and Arena's log stayed clean, 15 checks passed and none failed. Against
 > still pictures, 24 of the source's 25 testable controls and 27 of the Over's 28 moved the picture;
 > Meteors came and went too sparsely to call, and the controls that act only on meteors or a
 > supernova can't show in a still. Software rendering says nothing about a GPU or about speed.
+> v0.1.1 on Windows: WINDOWS_PENDING.
 >
 > How the pictures compare with the real releases is a judgement, not a measurement. The Pillars
 > through Hubble, the Horsehead and the Whirlpool land well; the Pillars through Webb come out grey
 > where the release is amber, the Cosmic Cliffs' ridge is a harder line than Webb's, and the planetary
 > nebulae through Webb's own keys come out blue and lilac where the releases are orange and red.
 > Rendering every picture in this guide turned up nine faults, from a black Pleiades to a Fire
-> Meteor that sometimes did nothing; they were fixed before release. What's left is under *Known
+> Meteor that sometimes did nothing; they were fixed before the first release. v0.1.1 fixes faults
+> the harness found when it drove the plugins the way Resolume does: a supernova pressed in the
+> first moments after a clip starts no longer vanishes, a jump in the host's clock no longer moves
+> the meteors and the supernova, and the plugins give Resolume's drawing state back as they found
+> it. Those fixes are proven by the harness, not watched in Resolume. What's left is under *Known
 > limits*, and many controls act only on some targets (*What works where*). The Over has only been seen with the
-> harness's test card and a white word on black. Try it on a spare layer before you put it in a show.
+> harness's test card, a white word on black and, as stills in Arena, a test picture. Try it on a
+> spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
 
@@ -66,7 +74,7 @@ Whirlpool). Bottom right, Webb's First Deep Field (Target First Deep). Each pane
 Every download has both plugins in it: **SW Sidereal** (a source) and **SW Sidereal Over** (an
 effect), as `Sidereal.bundle` and `Sidereal Over.bundle` on macOS and `Sidereal.dll` and
 `Sidereal Over.dll` on Windows. Get them from the
-[`v0.1.0` release on GitHub](https://github.com/stoatworks-labs/sidereal/releases/tag/v0.1.0)
+[latest release on GitHub](https://github.com/stoatworks-labs/sidereal/releases/latest)
 or the [project page](https://stoatworks-labs.com/software/sidereal/), drop both into
 Resolume's effects folder and restart Resolume:
 
@@ -76,7 +84,9 @@ Windows  %USERPROFILE%\Documents\Resolume Arena\Extra Effects\
 ```
 
 Avenue uses the same layout under its own folder name. SW Sidereal shows up among the sources and
-SW Sidereal Over in the effects browser.
+SW Sidereal Over in the effects browser. From v0.1.1 each comes with presets in Resolume's own
+preset menu, written the first time Resolume loads either plugin (see *Presets in Resolume's preset
+menu*).
 
 The macOS download is a universal build (Apple silicon and Intel), as a `.dmg` or a `.zip`. It's
 **Developer ID-signed and notarised** by the release pipeline after publication, so the bundles
@@ -102,7 +112,8 @@ installer trips SmartScreen once: **More info** → **Run anyway**.
 5. On the Pillars, press **Supernova**. A star flares up at the top right, peaks within a second and
    fades, leaving a remnant that grows for minutes. Changing Seed or Target clears it.
 6. Change Target to *Gen Starfield* and set **Meteors** to 0.75 for a shower: about thirty a minute,
-   all streaking away from a point above the top left corner.
+   all streaking away from a point above the top left corner. That's also the preset *Perseid
+   Shower*, in Resolume's preset menu at the top of the panel.
 7. For your own footage, put **SW Sidereal Over** on a clip. Clip As *Behind* (the default) puts
    your clip behind the nebula, dimmed by its dust; *Gas* turns your clip's bright parts into gas for
    the stars to light.
@@ -171,7 +182,7 @@ and Webb MIRI (the 2022 releases), then Light Angle and Star Heat.
 through that release's own six-filter key. A bright yellow and cyan crest along a dark blue wall of
 cloud, a glowing yellow knot at the left and a faint jet below the crest. It's a harder line than
 Webb's billowing ridge: Turbulence 1 and Haze 0.75 rough the crest up and fill the sky above it with
-blue.
+blue (the preset *Cosmic Cliffs Rough*).
 
 **Horsehead.** Barnard 33, traced from ESO's 2002 VLT picture, as released through Hubble's broad
 bands with H-alpha. σ Orionis is above and behind the cloud, so IC 434 is the far cloud's lit skin,
@@ -353,7 +364,8 @@ group last.
 **Seed** (0 to 1 in steps of 0.001, so 1,001 skies; default 0). On a generative target it's
 everything: the clouds, the shells, the galaxies, where the star is and which telescope *As Released*
 means. On a picture target it only moves the random field stars. Changing Seed or Target clears any
-meteors and supernova in progress; changing Telescope doesn't.
+meteors and supernova in progress, and so does a preset that changes either; changing Telescope
+doesn't. From v0.1.1 automating Seed is cheap (see *Performance*).
 
 ### The Gas group
 
@@ -598,6 +610,11 @@ day 2,100, and the whole thing is cleared at day 12,000:
 | 0.8 | 80 | 0.19 s | 0.75 s | 26 s | 2.5 minutes |
 | 1 | 200 | 0.08 s | 0.3 s | 10 s | 1 minute |
 
+SN Speed is a rate. From v0.1.1, moving it during a supernova only changes how fast it runs from
+where it has got to, so you can automate it to hurry one through its peak and then let the remnant
+grow slowly. Before, it rescaled the days already passed: 20 to 200 days a second at day 40 jumped
+the supernova to day 403, and turning it down ran it back towards its rise.
+
 In the harness, at the default, the Pillars' remnant was still there, large and faint, five minutes
 after the press, and gone at ten. It's the same size on every target, which is fiction in a galaxy:
 in the Whirlpool it's a red bubble a third the galaxy's width fifteen seconds after the press.
@@ -627,7 +644,8 @@ succession for a big moment.
 **A shower that builds.** Automate **Meteors** from 0.25 (two a minute) to 1 (120 a minute) over the
 build. The rate follows the slider as it moves.
 
-**A supernova on the drop.** The Horsehead, SN Speed 0.8 and Light Echo 0.75. Map **Supernova** to a
+**A supernova on the drop.** The Horsehead, SN Speed 0.8 and Light Echo 0.75 (the preset
+*Horsehead Supernova Ready*). Map **Supernova** to a
 note: the star peaks a fifth of a second after the press, and the echo sweeps down through the horse
 over the next two seconds. Press it again on the next drop and it starts over; change Seed to the
 next value and back to clear it.
@@ -650,19 +668,83 @@ tips.
 push the Pillars' own gas off to the left, Drift 0, and Light Angle 0.25 to bring the star round in
 front, and the logo lights up like a pillar of gas several light-years tall, which is a lot of
 effort for a lower third. Light Angle 0.5 lights it from above, with its shadows falling down the
-frame.
+frame. Both are presets: *Logo Lit from the Front* and *Logo Lit from Above*.
 
 **Silhouettes over your picture.** SW Sidereal Over on your clip, Clip As *Behind*, the Pillars, and
 **Exposure** at 0: the nebula's light all but goes and the pillars stand as dark shapes over your
-clip. Telescope *Webb NIRCam* makes them translucent.
+clip. Telescope *Webb NIRCam* makes them translucent. Both are presets: *Pillar Silhouettes* and
+*Translucent Silhouettes*.
 
-**Flying through a starfield.** Gen Starfield, **Fly** 0.5, Stars 1, Drift 0. Step Seed for another
-stretch of the Milky Way.
+**Flying through a starfield.** Gen Starfield, **Fly** 0.5, Stars 1, Drift 0 (the preset *Starfield
+Flight*). Step Seed for another stretch of the Milky Way.
 
 **A deep-field backdrop.** First Deep at Zoom 0.75 and Drift 0.5: a slow wander round the cluster
 and its arcs.
 
 **Galaxies that keep still.** Flow 0 on the Whirlpool, Andromeda or Gen Spiral, or the arms turn.
+The Whirlpool's is the preset *Still Whirlpool*.
+
+---
+
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the panel, has eleven presets:
+six for **SW Sidereal**, under Sources, and five for **SW Sidereal Over**, under Video Effects.
+Sidereal has no Preset control of its own, so all eleven are Arena-only. Several are recipes from
+this guide. Each sets **Target** and **Telescope** and the controls named here, and puts the rest
+back to their defaults, apart from the ones listed below as left alone.
+
+SW Sidereal:
+
+- **Pillars Webb**: the Pillars through Webb NIRCam. Translucent grey pillars in a blue haze, with
+  the young stars inside them showing.
+- **Cosmic Cliffs Rough**: the Cosmic Cliffs as released, with Turbulence 1 and Haze 0.75. The crest
+  goes ragged and blue fills the sky above it, nearer Webb's billowing ridge.
+- **Starfield Flight**: Gen Starfield at Seed 0, Fly 0.5, Stars 1 and Drift 0: forward through the
+  Milky Way. Step Seed for another stretch of it.
+- **Perseid Shower**: Gen Starfield at Seed 0 with Meteors 0.75 (about thirty a minute) and Meteor
+  Kind *Shower*: green trails, all streaking away from one radiant above the top left corner. The
+  meteors arrive at random, so a still taken at the wrong moment shows none.
+- **Horsehead Supernova Ready**: the Horsehead with SN Speed 0.8 and Light Echo 0.75, ready for *A
+  supernova on the drop*. A preset can't press a button, so the supernova waits for you to press
+  **Supernova**: the star peaks a fifth of a second later and the echo sweeps down through the horse.
+- **Still Whirlpool**: the Whirlpool with Flow 0, so its arms stay as drawn, with NGC 5195 at the end
+  of one.
+
+SW Sidereal Over:
+
+- **Behind the Cosmic Cliffs**: Clip As *Behind*, the Cosmic Cliffs through Webb NIRCam. Your clip
+  lies behind the ridge, dimmed by its dust, with the crest lit over it.
+- **Pillar Silhouettes**: Clip As *Behind*, the Pillars as released, Exposure 0. The nebula's light
+  all but goes and the pillars stand as dark shapes over your clip.
+- **Translucent Silhouettes**: the same through Webb NIRCam. The pillars go translucent and your clip
+  shows through them.
+- **Logo Lit from the Front**: Clip As *Gas*, the Pillars as released, Pan X 1 (which moves the
+  target's own gas aside), Drift 0 and Light Angle 0.25. Your clip's bright parts become gas, lit
+  face on by the star.
+- **Logo Lit from Above**: the same with Light Angle 0.5. The star lights your logo from above and
+  its shadows fall down the frame.
+
+The two logo presets suit bright shapes on black: a busy full-frame picture becomes a wall of gas with
+little contrast (see *SW Sidereal Over: two ways to use your clip*). `presets/arena.json`, in the
+source, has the exact names and values.
+
+There's nothing to install. The first time Arena or Avenue loads either plugin, it writes all eleven
+into `Documents/Resolume Arena/Presets/Sources/SW Sidereal/` and
+`Documents/Resolume Arena/Presets/Video Effects/SW Sidereal Over/` (Avenue's own folders in Avenue)
+before Resolume reads them, so they're there on the first launch. Loaded anywhere but Resolume, it
+writes nothing.
+
+They leave **Zoom**, **Pan Y** and **Spin** alone (that's your framing), and **Pan X** too on the
+source. On the Over they also leave **Mix** and Arena's own Opacity alone, but not Pan X: the two logo
+presets set it to 1 and the other three put it back in the middle. **Fire Meteor** and **Supernova**
+are events, so no preset stores them. Changing Target or Seed clears a meteor or supernova in
+progress, so a preset that changes either clears it too.
+
+Sidereal only replaces a preset it wrote and you haven't changed: edit one and yours stays, delete one
+and it stays gone. Delete a plugin's whole folder (`SW Sidereal` or `SW Sidereal Over`) to get its
+presets back, or set the environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing
+anything. Resolume still saves your own presets as it always has.
 
 ---
 
@@ -671,10 +753,21 @@ and its arcs.
 This is what the code does and the harness exercises; none of it has been tried in Resolume. The
 camera's wander, the gas's flow and Fly move on by the host's time since the last frame, at most a
 tenth of a second at a time, so a stall doesn't make them jump and a step backwards passes no time.
-The meteors and the supernova are timed from the host's clock itself, so if it jumps, they jump.
+From v0.1.1 the meteors and the supernova run on that same clock: a jump in the host's clock moves
+them on a tenth of a second at most, and a step back (scrubbing, a restart) holds them where they
+are. Before, they were timed from the host's clock itself, so a jump leapt them ahead and a step back
+rewound a supernova or hid the meteors until the clock caught up.
+
 While it works out whether the host counts in seconds or milliseconds (Resolume has been seen sending
-both), the plugin runs on its own clock for a few frames. Changing the composition's size draws the
-same picture as a fresh instance, and meteors and a supernova in progress carry on.
+both), the plugin runs on its own clock for a few frames, then switches to the host's. From v0.1.1
+nothing jumps at the switch. Before, with Resolume's millisecond clock, a supernova pressed in those
+first moments after the clip started vanished at once, and a meteor fired then never appeared.
+
+Resolume draws each moment more than once, for its preview, its output and its thumbnails, at the
+same time. Only the first draw moves anything on; the harness checks that drawing every frame three
+times gives the same pictures, byte for byte, meteors and supernova included. Changing the
+composition's size draws the same picture as a fresh instance, and meteors and a supernova in
+progress carry on.
 
 ---
 
@@ -715,6 +808,12 @@ every row. That's under a fifth of a 60 fps frame at 1080p. Most of the cost is 
 the Whirlpool takes about two thirds of a frame, and a smaller GPU will feel 4K. Nothing was timed
 inside Resolume, and nothing was timed on Windows.
 
+The CPU's share is small: in the harness, on Gen Nebula, about 0.2 ms a frame with Seed still. Before
+v0.1.1, every step of **Seed** (or of Target) built the telescope's tables again, so automating Seed
+on a generative target cost about 7 ms of CPU a frame for as long as it moved; now it costs about
+0.2 ms, and the tables are rebuilt only when the telescope, or the kind of light the target is
+stretched to, changes.
+
 ---
 
 ## If it looks wrong
@@ -748,6 +847,21 @@ alpha back.
 **Neither plugin is in the browser.** Check the folder under *Installing*, and that Resolume was
 restarted.
 
+**The presets aren't in the preset menu.** They're written the first time Resolume loads either
+plugin, from v0.1.1, so check the version in the About group, and that `STOATWORKS_ARENA_PRESETS`
+isn't set to `off`. Resolume reads its preset folders once, at startup: a preset folder you deleted
+comes back after the next restart.
+
+**A supernova vanished the moment you pressed it, or a meteor never showed.** From v0.1.1 it
+shouldn't. With Resolume's millisecond clock, one pressed in the first moments after the clip
+started used to go out when the plugin switched to Resolume's clock. If you still see it, it's a bug
+worth reporting.
+
+**Another layer or effect looks wrong when Sidereal is in the composition.** From v0.1.1 it
+shouldn't: the plugins give Resolume's drawing state back exactly as they found it, when they load
+and unload as well as on every frame. If you still see it, report it with the other effects
+involved.
+
 **It does nothing at all.** That's what a shader that won't compile looks like. The error is in the
 log:
 
@@ -757,14 +871,24 @@ Windows  %LOCALAPPDATA%\sidereal\logs\sidereal.YYYY-MM-DD.log
 ```
 
 It records the GL vendor, renderer and version at load, which shader failed if one did, whether the
-buffers couldn't be allocated, each target and telescope as they're built, and what unit the host's
-clock arrives in.
+buffers couldn't be allocated, each target and telescope as they're built (a target once, not at
+every step of Seed), and what unit the host's clock arrives in; inside Resolume, also what it did
+with the presets. From v0.1.1 the folder and the file are made when the plugin first sets up its
+graphics, not when Resolume creates it, without running a shell command inside Resolume, and on
+macOS an apostrophe in your home folder's name no longer stops the log being written.
+
+Before v0.1.1, a host that left a pixel-upload buffer bound made every frame fail, so the plugin
+showed nothing. From v0.1.1 the plugins set their own drawing state for their passes and give the
+host's back afterwards, so nothing the host leaves bound changes the picture.
 
 ---
 
 ## Known limits
 
-- **Never loaded into Resolume on macOS**, only into `oxbow`. For Windows, see the box at the top.
+- **In Resolume on macOS, only driven through Arena's REST API.** v0.1.1 loads in Arena 7.29 and its
+  eleven presets are listed, recalled exactly and drawn as stills; nobody has watched it moving in
+  Arena's window, and the v0.1.1 fixes are proven by the harness, not in Resolume. Otherwise it has
+  run in `oxbow`. For Windows, see the box at the top; v0.1.1 on Windows: WINDOWS_PENDING.
 - **On a Mac, only ever run on an Apple M4 Max** and Apple's software renderer, although the macOS
   build has an Intel slice.
 - **The pictures are like the releases, not copies.** Each telescope's colour comes from its real
@@ -799,8 +923,9 @@ clock arrives in.
   are lit as if the column were a height.
 - **No audio input.** Map Fire Meteor and Supernova to Resolume's audio analysis, BPM or cues.
 - **The looks were judged by eye** on the harness's renders, and the Over has only been seen with
-  the harness's test card and a white word on black.
-- **No presets beyond the targets and no OpenFX version.** Resolume saves parameter presets itself.
+  the harness's test card, a white word on black and, as stills in Arena, a test picture.
+- **No Preset control and no OpenFX version.** The eleven presets are only in Resolume's own menu
+  (see *Presets in Resolume's preset menu*), and Resolume saves your own.
 - **The browser demo is a demo, not the plugin.** It runs the plugins' own shaders and a JavaScript
   port of the rest in WebGL2, with no Resolume, and lists on the page what it doesn't reproduce.
 
