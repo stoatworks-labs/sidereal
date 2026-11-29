@@ -1,5 +1,7 @@
 #include "Sidereal.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 #include "Shaders.h"
@@ -92,6 +94,13 @@ void uploadTable( GLuint& texture, GLint format, GLenum layout, int width, int h
 	glBindTexture( GL_TEXTURE_2D, 0 );
 }
 
+/// Two mixes the same, field for field: the palette depends on nothing else.
+bool sameMix( const physics::Mix& a, const physics::Mix& b )
+{
+	return std::equal( std::begin( a.line ), std::end( a.line ), std::begin( b.line ) ) && a.star == b.star && a.starTemp == b.starTemp
+	       && a.dust == b.dust && a.dustTemp == b.dustTemp;
+}
+
 void discardTarget()
 {
 	glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
@@ -121,6 +130,18 @@ double SiderealPlugin::IonisingShare( double kelvin )
 }
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	sidereal::diag::init();
+	sidereal::diag::info( message );
+}
+} // namespace
+
 SiderealPlugin::SiderealPlugin( bool effect ) :
 	isEffect( effect ),
 	hostOrder( HostOrder( effect ) )
@@ -163,6 +184,10 @@ SiderealPlugin::SiderealPlugin( bool effect ) :
 	}
 	for( FFUInt32 i = aboutHost; i < hostOrder.size(); ++i )
 		SetParamGroup( i, "About" );
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
@@ -207,6 +232,10 @@ void SiderealPlugin::cameraUniforms( const FFGLShader& shader )
 //---------------------------------------------------------------------------
 FFResult SiderealPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	// Compiling through ffglex and building the quad leave the vertex array
+	// and the array buffer at 0, and the light curve's upload clears the
+	// active unit and sets the unpack alignment: the host's, put back.
+	HostGLState restore;
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) + ( isEffect ? " (Over)" : " (source)" ) );
@@ -253,8 +282,9 @@ FFResult SiderealPlugin::InitGL( const FFGLViewportStruct* vp )
 			static_cast< float >( physics::SupernovaLight( shaders::kSupernovaDays * i / ( shaders::kSupernovaSamples - 1 ) ) );
 	uploadTable( supernovaTexture, GL_R32F, GL_RED, shaders::kSupernovaSamples, 1, curve.data(), true );
 
-	sceneKey = -1;
-	palette  = physics::Palette {};
+	sceneKey     = -1;
+	loggedTarget = -1;
+	palette      = physics::Palette {};
 	diag::info( "initialised" );
 	return CFFGLPlugin::InitGL( vp );
 }
@@ -315,16 +345,28 @@ void SiderealPlugin::rebuildScene()
 	if( poly.empty() )
 		poly = { 0.0f, 0.0f };
 	uploadTable( polygonTexture, GL_RG32F, GL_RG, static_cast< int >( poly.size() / 2 ), 1, poly.data(), false );
-	diag::info( std::string( "target " ) + target.name + ": " + std::to_string( elementCount ) + " elements, "
-	            + std::to_string( target.sources.size() ) + " sources, " + std::to_string( target.stars.size() ) + " bright stars" );
+	// Once a target, not once a seed: Seed on a generative target rebuilds the
+	// scene at every step of its thousand, and a Seed on an LFO wrote sixty
+	// lines a second into the log (and opened the file sixty times).
+	const int logKey = hasTestTarget ? -2 : index;
+	if( logKey != loggedTarget )
+	{
+		loggedTarget = logKey;
+		diag::info( std::string( "target " ) + target.name + ": " + std::to_string( elementCount ) + " elements, "
+		            + std::to_string( target.sources.size() ) + " sources, " + std::to_string( target.stars.size() ) + " bright stars" );
+	}
 }
 
 void SiderealPlugin::rebuildPalette( int instrument )
 {
-	if( palette.instrument == instrument && palette.filterCount > 0 && paletteScene == sceneKey )
+	// Keyed on what the palette is built from, the instrument and the target's
+	// mix. v0.1.0 keyed it on the scene, so every step of Seed on a generative
+	// target (a new scene, the same mix) built two palettes again, about 6 ms
+	// of CPU a frame while Seed moved (`sdtest --seedsweep`).
+	if( palette.instrument == instrument && palette.filterCount > 0 && sameMix( paletteMix, target.mix ) )
 		return;
-	paletteScene = sceneKey;
-	palette      = physics::BuildPalette( instrument, target.mix );
+	paletteMix = target.mix;
+	palette    = physics::BuildPalette( instrument, target.mix );
 	using namespace physics;
 	uploadTable( lineTexture, GL_RGB32F, GL_RGB, kTauSamples, kLineComponents, palette.lines.data(), true );
 	uploadTable( continuumTexture, GL_RGB32F, GL_RGB, kTauSamples, 3 * kTempSamples, palette.continua.data(), true );
@@ -341,7 +383,12 @@ void SiderealPlugin::rebuildPalette( int instrument )
 	// Stars as bright on every telescope: a narrow band passes a sliver of a
 	// star's continuum and a broad one a slab, and the pictures are stretched
 	// to suit. Normalised to Hubble's narrow bands, where kStarGain was set.
-	const physics::Palette reference = physics::BuildPalette( physics::I_HUBBLE_NARROW, target.mix );
+	if( !hasReference || !sameMix( referenceMix, target.mix ) )
+	{
+		reference    = physics::BuildPalette( physics::I_HUBBLE_NARROW, target.mix );
+		referenceMix = target.mix;
+		hasReference = true;
+	}
 	const auto lum = []( const std::array< double, 3 >& c ) { return 0.2126 * c[ 0 ] + 0.7152 * c[ 1 ] + 0.0722 * c[ 2 ]; };
 	starGain = kStarGain * lum( DisplayOfContinuum( reference, 0, 5800.0, 0.0 ) ) / std::max( lum( DisplayOfContinuum( palette, 0, 5800.0, 0.0 ) ), 1e-30 );
 	// Every other continuum the same way: what one unit of it looks like
@@ -580,7 +627,7 @@ void SiderealPlugin::spritePass( int width, int height )
 	{
 		if( data.size() / 16 >= static_cast< size_t >( shaders::kMaxSprites ) )
 			break;
-		const double elapsed = ( now - m.start ) / m.duration;
+		const double elapsed = ( eventTime - m.start ) / m.duration;
 		if( elapsed < 0.0 )
 			continue;
 		const double sig = std::max( 1.2 * raster, kPixelSigma );
@@ -857,9 +904,8 @@ FFResult SiderealPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 			return FF_FAIL;
 		input = pgl->inputTextures[ 0 ];
 	}
-	ScopedGLState restore;
-	const GLint* hostViewport = restore.saved.viewport;
-	glDisable( GL_BLEND );
+	HostGLState restore;
+	const GLint* hostViewport = restore.Viewport();
 	const int width  = input != nullptr ? static_cast< int >( input->Width ) : hostViewport[ 2 ];
 	const int height = input != nullptr ? static_cast< int >( input->Height ) : hostViewport[ 3 ];
 	if( width <= 0 || height <= 0 )
@@ -871,8 +917,26 @@ FFResult SiderealPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 		lastNow     = -1.0;
 		settledJump = false;
 	}
-	const double dt = lastNow >= 0.0 ? std::clamp( now - lastNow, 0.0, kMaxFrameDelta ) : 0.0;
-	lastNow         = now;
+	// The events' clock: the host's, moved only as far as the camera moves.
+	// v0.1.0 ran the meteors and the supernova on `now` itself, so where the
+	// camera's step is clamped the events' was not: at the switch from the
+	// wall clock to the host's (`now` leaps from a fraction of a second to
+	// Resolume's 88,000-odd) everything in the sky went out, a host stepping
+	// back hid the meteors until it caught up and ran the supernova backwards,
+	// and a stall leapt them ahead. The offset is exactly 0 until the host's
+	// clock does one of those, so on a steady clock the events are on `now`.
+	double dt = 0.0;
+	if( lastNow >= 0.0 )
+	{
+		const double step = now - lastNow;
+		dt                = std::clamp( step, 0.0, kMaxFrameDelta );
+		eventOffset += dt - step;
+	}
+	else
+		eventOffset = eventClockStarted ? eventTime - now : 0.0;
+	eventClockStarted = true;
+	eventTime         = now + eventOffset;
+	lastNow           = now;
 
 	if( !ensureBuffers( width, height ) )
 	{
@@ -894,7 +958,7 @@ FFResult SiderealPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	in.snY           = target.snY;
 	meteorPresses    = 0;
 	novaWanted       = false;
-	events.Advance( now, dt, in, static_cast< uint32_t >( sceneKey ) );
+	events.Advance( eventTime, dt, in, static_cast< uint32_t >( sceneKey ) );
 
 	fieldPass( input );
 	lightPass();
@@ -906,6 +970,7 @@ FFResult SiderealPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 //---------------------------------------------------------------------------
 FFResult SiderealPlugin::DeInitGL()
 {
+	HostGLState restore;
 	uniformCache.clear();
 	fieldShader.FreeGLResources();
 	lightShader.FreeGLResources();

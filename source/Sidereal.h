@@ -212,7 +212,7 @@ private:
 	scene::Target target, testTarget;
 	bool hasTestTarget = false;
 	int sceneKey       = -1;
-	int paletteScene   = -2;
+	int loggedTarget   = -1;
 	GLuint elementTexture = 0, polygonTexture = 0;
 	int elementCount      = 0;
 	std::vector< float > sourceA, sourceB;
@@ -220,6 +220,12 @@ private:
 
 	// The telescope, as tables.
 	physics::Palette palette;
+	physics::Mix paletteMix {};
+	/// Hubble's narrow bands at the target's mix: what the stars' gain is
+	/// normalised to, rebuilt only when the mix changes.
+	physics::Palette reference;
+	physics::Mix referenceMix {};
+	bool hasReference      = false;
 	int instrumentOverride = -1;
 	GLuint lineTexture = 0, continuumTexture = 0, galaxyTexture = 0, starTexture = 0, supernovaTexture = 0;
 	GLuint spriteTexture = 0;
@@ -242,6 +248,10 @@ private:
 	int secondsVotes = 0, millisVotes = 0, clockFrames = 0;
 	double now = 0.0, lastNow = -1.0;
 	bool settledJump = false;
+	/// The events' clock: `now`, plus an offset that takes up the host's steps
+	/// back, its leaps past kMaxFrameDelta and the switch from the wall clock.
+	double eventTime = 0.0, eventOffset = 0.0;
+	bool eventClockStarted = false;
 
 	// Presses.
 	int meteorPresses = 0;

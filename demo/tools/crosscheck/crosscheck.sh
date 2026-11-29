@@ -57,7 +57,7 @@ fi
 version="$( sed -n 's/^[[:space:]]*VERSION \([0-9.]*\)$/\1/p' "$REPO/CMakeLists.txt" | head -1 )"
 port_sources=( "$REPO/source/Controls.cpp" "$REPO/source/Physics.cpp" "$REPO/source/Scene.cpp" "$REPO/source/Events.cpp" )
 plugin_sources=( "$REPO/source/Diag.cpp" "${port_sources[@]}" "$REPO/source/PassBuffer.cpp" "$REPO/source/Shaders.cpp"
-                 "$REPO/external/ffgl/source/lib/FFGLSDK.cpp" )
+                 "$REPO/external/ffgl/source/lib/FFGLSDK.cpp" "$HERE/arena_presets_stub.cpp" )
 plugin_flags=( -std=c++17 -O2 -DGL_SILENCE_DEPRECATION -DSIDEREAL_VERSION="\"$version\"" -I "$REPO/source"
                -I "$REPO/external/ffgl/source/lib" -w )
 

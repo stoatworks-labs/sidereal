@@ -1,0 +1,130 @@
+{
+  "SW Sidereal": {
+    "kind": "source",
+    "uid": "SD01",
+    "keep": [
+      "Zoom",
+      "Pan X",
+      "Pan Y",
+      "Spin"
+    ],
+    "presets": [
+      {
+        "name": "Pillars Webb",
+        "params": {
+          "Target": "Pillars",
+          "Telescope": "Webb NIRCam"
+        }
+      },
+      {
+        "name": "Cosmic Cliffs Rough",
+        "params": {
+          "Target": "Cosmic Cliffs",
+          "Telescope": "As Released",
+          "Turbulence": 1.0,
+          "Haze": 0.75
+        }
+      },
+      {
+        "name": "Starfield Flight",
+        "params": {
+          "Target": "Gen Starfield",
+          "Seed": 0.0,
+          "Telescope": "As Released",
+          "Fly": 0.5,
+          "Stars": 1.0,
+          "Drift": 0.0
+        }
+      },
+      {
+        "name": "Perseid Shower",
+        "params": {
+          "Target": "Gen Starfield",
+          "Seed": 0.0,
+          "Telescope": "As Released",
+          "Meteors": 0.75,
+          "Meteor Kind": "Shower",
+          "Fly": 0.0
+        }
+      },
+      {
+        "name": "Horsehead Supernova Ready",
+        "params": {
+          "Target": "Horsehead",
+          "Telescope": "As Released",
+          "SN Speed": 0.8,
+          "Light Echo": 0.75
+        }
+      },
+      {
+        "name": "Still Whirlpool",
+        "params": {
+          "Target": "Whirlpool",
+          "Telescope": "As Released",
+          "Flow": 0.0
+        }
+      }
+    ]
+  },
+  "SW Sidereal Over": {
+    "kind": "effect",
+    "uid": "SD02",
+    "keep": [
+      "Zoom",
+      "Pan Y",
+      "Spin",
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Behind the Cosmic Cliffs",
+        "params": {
+          "Clip As": "Behind",
+          "Target": "Cosmic Cliffs",
+          "Telescope": "Webb NIRCam"
+        }
+      },
+      {
+        "name": "Pillar Silhouettes",
+        "params": {
+          "Clip As": "Behind",
+          "Target": "Pillars",
+          "Telescope": "As Released",
+          "Exposure": 0.0
+        }
+      },
+      {
+        "name": "Translucent Silhouettes",
+        "params": {
+          "Clip As": "Behind",
+          "Target": "Pillars",
+          "Telescope": "Webb NIRCam",
+          "Exposure": 0.0
+        }
+      },
+      {
+        "name": "Logo Lit from the Front",
+        "params": {
+          "Clip As": "Gas",
+          "Target": "Pillars",
+          "Telescope": "As Released",
+          "Pan X": 1.0,
+          "Drift": 0.0,
+          "Light Angle": 0.25
+        }
+      },
+      {
+        "name": "Logo Lit from Above",
+        "params": {
+          "Clip As": "Gas",
+          "Target": "Pillars",
+          "Telescope": "As Released",
+          "Pan X": 1.0,
+          "Drift": 0.0,
+          "Light Angle": 0.5
+        }
+      }
+    ]
+  }
+}

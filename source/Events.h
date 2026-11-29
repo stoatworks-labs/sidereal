@@ -77,6 +77,9 @@ public:
 	static constexpr double kLightPerDay  = 0.0035;///< frame heights light crosses in a day, for the echo
 	static constexpr double kFadeDays     = 3000.0;
 
+	/// One frame. `now` is the events' clock (the plugin's EventTime(): the
+	/// host's, never stepping back or leaping), `dt` this frame's step on it --
+	/// 0 for a repeat of the same instant, which then changes nothing.
 	void Advance( double now, double dt, const EventInputs& in, uint32_t seed );
 	void Reset();
 

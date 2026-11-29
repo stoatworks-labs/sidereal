@@ -1125,11 +1125,10 @@ int runState( const Perturb& )
 		clean = clean && t == 0;
 	}
 	glActiveTexture( GL_TEXTURE0 );
-	// FFGL asks for default state back: units unbound. The host's own binding
-	// on unit 3 is cleared too (every ffglex scoped binding does the same);
-	// Resolume binds what it draws with afresh.
-	Check( clean, "no texture left bound on units 0-15 (bar unit 3, the host's, which is cleared)" );
-	(void)bound3;
+	// The host's own texture on unit 3 comes back (v0.1.0 cleared it, as every
+	// ffglex scoped binding does); --glstate checks the rest of the state.
+	Check( clean, "no texture of the plugin's left bound on units 0-15" );
+	Check( bound3 == static_cast< GLint >( dummy ), "the host's own texture on unit 3 is put back" );
 	(void)program;
 	glDeleteTextures( 1, &dummy );
 	glDisable( GL_BLEND );
@@ -1246,6 +1245,541 @@ int runTargets( const Perturb& )
 }
 
 //===========================================================================
+// --glstate: the host's GL state comes back as it was handed over, and none
+// of it reaches the picture.
+//
+// FFGL's rule is "default in, default out", and the SDK's Scoped* bindings
+// are built on it: every one clears to 0 on exit rather than restoring. The
+// fleet's rule, from Resolume Arena 7.29, is "hand back what was found". So
+// the host here hands over a state as far from default as one could (the
+// fleet's, downlink's): blending on with a MAX in its equation, culling the
+// quad's face, a scissor over a quarter of the frame, depth on, a program, a
+// vertex array and an array buffer bound, a texture on each of units 0-15
+// with unit 5 active, a pixel-unpack buffer bound, odd pixel-store values, a
+// clear colour. InitGL, two frames and DeInitGL must each leave every one of
+// them as they found it, in both plugins, and the second frame must be the
+// picture a default state gives, float for float. v0.1.0 had no guard on
+// InitGL or DeInitGL, and its frame guard left the composite's program bound,
+// the unpack alignment at 1, units 0-11 cleared, and its tables uploaded
+// through the host's unpack state.
+//===========================================================================
+constexpr int kStateUnits = 16;
+
+struct GLSnapshot
+{
+	GLint viewport[ 4 ];
+	GLfloat clearColour[ 4 ];
+	GLboolean colourMask[ 4 ];
+	GLboolean blend, depthTest, cullFace, scissorTest;
+	GLint blendSrcRGB, blendDstRGB, blendSrcAlpha, blendDstAlpha, blendEqRGB, blendEqAlpha;
+	GLint program, vertexArray, arrayBuffer, drawFramebuffer, readFramebuffer, unpackBuffer;
+	GLint packAlignment, unpackAlignment, unpackRowLength;
+	GLint activeTexture;
+	GLint textures[ kStateUnits ];
+
+	static GLSnapshot take()
+	{
+		GLSnapshot g {};
+		glGetIntegerv( GL_VIEWPORT, g.viewport );
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, g.clearColour );
+		glGetBooleanv( GL_COLOR_WRITEMASK, g.colourMask );
+		g.blend       = glIsEnabled( GL_BLEND );
+		g.depthTest   = glIsEnabled( GL_DEPTH_TEST );
+		g.cullFace    = glIsEnabled( GL_CULL_FACE );
+		g.scissorTest = glIsEnabled( GL_SCISSOR_TEST );
+		glGetIntegerv( GL_BLEND_SRC_RGB, &g.blendSrcRGB );
+		glGetIntegerv( GL_BLEND_DST_RGB, &g.blendDstRGB );
+		glGetIntegerv( GL_BLEND_SRC_ALPHA, &g.blendSrcAlpha );
+		glGetIntegerv( GL_BLEND_DST_ALPHA, &g.blendDstAlpha );
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &g.blendEqRGB );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &g.blendEqAlpha );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &g.program );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &g.vertexArray );
+		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &g.arrayBuffer );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &g.drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &g.readFramebuffer );
+		glGetIntegerv( GL_PIXEL_UNPACK_BUFFER_BINDING, &g.unpackBuffer );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &g.packAlignment );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &g.unpackAlignment );
+		glGetIntegerv( GL_UNPACK_ROW_LENGTH, &g.unpackRowLength );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &g.activeTexture );
+		for( int unit = 0; unit < kStateUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &g.textures[ unit ] );
+		}
+		glActiveTexture( static_cast< GLenum >( g.activeTexture ) );
+		return g;
+	}
+
+	/// What differs from `found`, by name; empty when nothing does.
+	std::string differences( const GLSnapshot& found ) const
+	{
+		std::string out;
+		auto add = [ &out ]( bool same, const std::string& what ) {
+			if( !same )
+				out += ( out.empty() ? "" : ", " ) + what;
+		};
+		add( std::equal( viewport, viewport + 4, found.viewport ), "viewport" );
+		add( std::equal( clearColour, clearColour + 4, found.clearColour ), "clear colour" );
+		add( std::equal( colourMask, colourMask + 4, found.colourMask ), "colour mask" );
+		add( blend == found.blend, "blend enable" );
+		add( depthTest == found.depthTest, "depth test" );
+		add( cullFace == found.cullFace, "cull face" );
+		add( scissorTest == found.scissorTest, "scissor test" );
+		add( blendSrcRGB == found.blendSrcRGB && blendDstRGB == found.blendDstRGB && blendSrcAlpha == found.blendSrcAlpha
+		         && blendDstAlpha == found.blendDstAlpha,
+		     "blend function" );
+		add( blendEqRGB == found.blendEqRGB && blendEqAlpha == found.blendEqAlpha, "blend equation" );
+		add( program == found.program, "program" );
+		add( vertexArray == found.vertexArray, "vertex array" );
+		add( arrayBuffer == found.arrayBuffer, "array buffer" );
+		add( drawFramebuffer == found.drawFramebuffer, "draw framebuffer" );
+		add( readFramebuffer == found.readFramebuffer, "read framebuffer" );
+		add( unpackBuffer == found.unpackBuffer, "pixel-unpack buffer" );
+		add( packAlignment == found.packAlignment && unpackAlignment == found.unpackAlignment && unpackRowLength == found.unpackRowLength,
+		     "pixel store" );
+		add( activeTexture == found.activeTexture, "active texture unit" );
+		for( int unit = 0; unit < kStateUnits; ++unit )
+			add( textures[ unit ] == found.textures[ unit ], "unit " + std::to_string( unit ) + "'s texture" );
+		return out;
+	}
+};
+
+struct DirtyHost
+{
+	GLuint program = 0, vertexArray = 0, arrayBuffer = 0, unpackBuffer = 0;
+	GLuint textures[ kStateUnits ] = {};
+
+	DirtyHost()
+	{
+		const char* vs = "#version 410 core\nvoid main() { gl_Position = vec4( 0.0 ); }\n";
+		const char* fs = "#version 410 core\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+		program        = glCreateProgram();
+		for( const auto& stage : { std::make_pair( GL_VERTEX_SHADER, vs ), std::make_pair( GL_FRAGMENT_SHADER, fs ) } )
+		{
+			const GLuint sh = glCreateShader( stage.first );
+			glShaderSource( sh, 1, &stage.second, nullptr );
+			glCompileShader( sh );
+			glAttachShader( program, sh );
+			glDeleteShader( sh );
+		}
+		glLinkProgram( program );
+		glGenVertexArrays( 1, &vertexArray );
+		glGenBuffers( 1, &arrayBuffer );
+		glGenBuffers( 1, &unpackBuffer );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, unpackBuffer );
+		glBufferData( GL_PIXEL_UNPACK_BUFFER, 64, nullptr, GL_STREAM_DRAW );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
+		for( GLuint& t : textures )
+			t = makeTexture( 4, 4, nullptr );
+	}
+
+	/// Leave the context as a careless host might, drawing into `fbo`.
+	void apply( GLuint fbo, int width, int height ) const
+	{
+		glBindFramebuffer( GL_FRAMEBUFFER, fbo );
+		glViewport( 0, 0, width, height );
+		glClearColor( 0.25f, 0.5f, 0.75f, 0.125f );
+		glEnable( GL_BLEND );
+		glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA );
+		glBlendEquationSeparate( GL_FUNC_ADD, GL_MAX );
+		glEnable( GL_DEPTH_TEST );
+		glEnable( GL_CULL_FACE );
+		glCullFace( GL_FRONT );
+		glEnable( GL_SCISSOR_TEST );
+		glScissor( 0, 0, std::max( 1, width / 2 ), std::max( 1, height / 2 ) );
+		glUseProgram( program );
+		glBindVertexArray( vertexArray );
+		glBindBuffer( GL_ARRAY_BUFFER, arrayBuffer );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, unpackBuffer );
+		glPixelStorei( GL_PACK_ALIGNMENT, 2 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 8 );
+		glPixelStorei( GL_UNPACK_ROW_LENGTH, 4096 );
+		for( int unit = 0; unit < kStateUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, textures[ unit ] );
+		}
+		glActiveTexture( GL_TEXTURE5 );
+	}
+
+	/// Back to defaults, so nothing after this inherits the mess.
+	static void tidy()
+	{
+		glDisable( GL_BLEND );
+		glBlendFunc( GL_ONE, GL_ZERO );
+		glBlendEquation( GL_FUNC_ADD );
+		glDisable( GL_DEPTH_TEST );
+		glDisable( GL_CULL_FACE );
+		glCullFace( GL_BACK );
+		glDisable( GL_SCISSOR_TEST );
+		glUseProgram( 0 );
+		glBindVertexArray( 0 );
+		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
+		glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+		for( int unit = kStateUnits - 1; unit >= 0; --unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+		glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+	}
+
+	~DirtyHost()
+	{
+		tidy();
+		glDeleteProgram( program );
+		glDeleteVertexArrays( 1, &vertexArray );
+		glDeleteBuffers( 1, &arrayBuffer );
+		glDeleteBuffers( 1, &unpackBuffer );
+		glDeleteTextures( kStateUnits, textures );
+	}
+};
+
+int runGLState( const Perturb& )
+{
+	std::printf( "\n=== glstate: InitGL, two frames and DeInitGL hand the host's GL state back as found, and none of it reaches the picture\n" );
+	const int w = 320, h = 180;
+	for( const bool effect : { false, true } )
+	{
+		const char* who = effect ? "Over" : "source";
+		// The picture a default state gives.
+		Floats clean;
+		{
+			Rig rig( effect );
+			if( !rig.Init( w, h ) )
+				return 1;
+			rig.Render( 2 );
+			clean = rig.Output();
+		}
+		DirtyHost host;
+		Rig rig( effect );
+		// The harness's own textures and framebuffer first, made clean; then the mess, then InitGL.
+		rig.attach( w, h, nullptr );
+		host.apply( rig.outputFBO, w, h );
+		GLSnapshot found            = GLSnapshot::take();
+		FFGLViewportStruct viewport = {};
+		viewport.width              = static_cast< FFUInt32 >( w );
+		viewport.height             = static_cast< FFUInt32 >( h );
+		const bool initialised      = rig.plugin.InitGL( &viewport ) == FF_SUCCESS;
+		std::string changed         = GLSnapshot::take().differences( found );
+		Check( initialised && changed.empty(), fmt( "%s: InitGL %s", who, changed.empty() ? "left every piece of the host's state as it found it" : ( "changed the host's " + changed ).c_str() ) );
+		rig.plugin.SetClockScaleForTest( 1.0 );
+		bool drawn = initialised;
+		for( int frame = 0; frame < 2; ++frame )
+		{
+			DirtyHost::tidy();
+			glBindFramebuffer( GL_FRAMEBUFFER, rig.outputFBO );
+			glViewport( 0, 0, w, h );
+			glClear( GL_COLOR_BUFFER_BIT );
+			host.apply( rig.outputFBO, w, h );
+			found = GLSnapshot::take();
+			rig.plugin.SetTime( rig.Seconds( frame ) );
+			const bool ok = rig.plugin.ProcessOpenGL( &rig.process ) == FF_SUCCESS;
+			changed       = GLSnapshot::take().differences( found );
+			drawn         = drawn && ok;
+			const std::string verdict = changed.empty() ? "left every piece of the host's state as it found it" : "changed the host's " + changed;
+			Check( ok && changed.empty(), fmt( "%s: frame %d (%s) %s%s", who, frame, frame == 0 ? "its buffers and tables made" : "nothing made",
+			                                   ok ? "" : "FAILED to draw, and ", verdict.c_str() ) );
+		}
+		DirtyHost::tidy();
+		const Floats dirty = rig.Output();
+		size_t differ      = 0;
+		for( size_t i = 0; i < dirty.size() && i < clean.size(); ++i )
+			differ += dirty[ i ] != clean[ i ];
+		Check( drawn && dirty.size() == clean.size() && differ == 0,
+		       fmt( "%s: the frame drawn in the host's state against one drawn in a default state: %zu of %zu floats differ", who, differ, clean.size() ) );
+		host.apply( rig.outputFBO, w, h );
+		found = GLSnapshot::take();
+		rig.plugin.DeInitGL();
+		changed = GLSnapshot::take().differences( found );
+		Check( changed.empty(), fmt( "%s: DeInitGL %s", who, changed.empty() ? "left every piece of the host's state as it found it" : ( "changed the host's " + changed ).c_str() ) );
+		DirtyHost::tidy();
+	}
+	return Verdict();
+}
+
+//===========================================================================
+// --diag: the constructor takes microseconds and touches no disk, and InitGL
+// makes the log folder whatever its path holds.
+//
+// Arena 7.29 deinitialises a plugin on another thread while it instantiates
+// the next, and the SDK's prototype is deleted mid-instantiateGL if the
+// constructor is slow: so twenty constructions of both plugins, the slowest
+// under 2 ms, with SIDEREAL_LOG_DIR naming a folder that must still not exist
+// after them. Then InitGL, which arms the log: v0.1.0 made the folder with
+// std::system( "mkdir -p '<path>'" ), a shell inside the host and a path an
+// apostrophe broke, so the folder here has one ("the operator's"), two levels
+// down. The log is armed once per process, so this has to be its process's
+// first InitGL: verify.sh runs it on its own.
+//===========================================================================
+int runDiag( const Perturb& )
+{
+	std::printf( "\n=== diag: the constructor takes microseconds and touches no disk; InitGL makes the log folder, a quote in its path and all\n" );
+	const char* tmp = std::getenv( "TMPDIR" );
+	std::string pattern = std::string( tmp && *tmp ? tmp : "/tmp" ) + "/sdtest-diag-XXXXXX";
+	std::vector< char > name( pattern.begin(), pattern.end() );
+	name.push_back( '\0' );
+	if( mkdtemp( name.data() ) == nullptr )
+	{
+		Check( false, "cannot make a temporary folder" );
+		return Verdict();
+	}
+	const std::string base   = name.data();
+	const std::string parent = base + "/the operator's";
+	const std::string folder = parent + "/logs";
+	setenv( "SIDEREAL_LOG_DIR", folder.c_str(), 1 );
+
+	using Clock  = std::chrono::steady_clock;
+	double first = 0.0, worst = 0.0, total = 0.0;
+	const int count = 20;
+	for( int i = 0; i < count; ++i )
+	{
+		const auto a          = Clock::now();
+		SiderealPlugin* plugin = new SiderealPlugin( i % 2 == 1 );
+		const auto b          = Clock::now();
+		delete plugin;
+		const double us = std::chrono::duration< double, std::micro >( b - a ).count();
+		if( i == 0 )
+			first = us;
+		worst = std::max( worst, us );
+		total += us;
+	}
+	struct stat info {};
+	const bool untouched = stat( parent.c_str(), &info ) != 0;
+	Check( worst < 2000.0, fmt( "the first construction %.0f us, the slowest of %d %.0f us, the mean %.0f us (limit 2000 us)", first, count, worst, total / count ) );
+	Check( untouched, untouched ? "nothing was made under the log folder's parent: the constructors touched no disk"
+	                            : "a constructor MADE the log folder: it did file-system work" );
+
+	bool initialised = false;
+	{
+		Rig rig;
+		initialised = rig.Init( 64, 36 ) && rig.Render( 1 );
+	}
+	const std::string path = diag::logPath();
+	std::ifstream file( path );
+	std::stringstream text;
+	text << file.rdbuf();
+	const std::string log = text.str();
+	const bool made       = stat( folder.c_str(), &info ) == 0 && S_ISDIR( info.st_mode );
+	const bool logged     = log.find( "plugin loaded build=" ) != std::string::npos && log.find( "initialised" ) != std::string::npos;
+	Check( initialised && made && logged, fmt( "InitGL made '%s' (%s) and logged to it (%s)", folder.substr( base.size() + 1 ).c_str(),
+	                                           made ? "made" : "NOT made", logged ? "the build line and 'initialised'" : "NOTHING" ) );
+	std::remove( path.c_str() );
+	rmdir( folder.c_str() );
+	rmdir( parent.c_str() );
+	rmdir( base.c_str() );
+	return Verdict();
+}
+
+//===========================================================================
+// --hostclock: the plugin's own unit vote, on Resolume's clock, and the
+// switch to it.
+//
+// Every other check declares the clock's unit through a test hook. Resolume
+// does not: it sends SetTime in MILLISECONDS (88,113,550 ms a minute after a
+// launch on Arena 7.29 for Mac) and draws each instant two or more times at
+// the same time (preview, output, thumbnails). This draws 40 instants paced on
+// the wall clock at 60 Hz, three times each at the same host time, with the
+// plugin voting on the unit as it does in a host, and Supernova and Fire
+// Meteor pressed on the second instant, before the vote can settle: until it
+// does, the plugin runs on the wall clock, and at the switch `now` leaps from
+// a fraction of a second to 88,113. The clock must come out in seconds, and
+// the supernova and the meteor must still be in the sky after the switch.
+// v0.1.0 ran the events on `now` itself: both went out at the switch.
+//===========================================================================
+int runHostClock( const Perturb& )
+{
+	std::printf( "\n=== hostclock: Resolume's clock (milliseconds, each instant drawn three times, paced on the wall) and the switch to it\n" );
+	for( const bool effect : { false, true } )
+	{
+		const char* who = effect ? "Over" : "source";
+		Rig rig( effect );
+		if( !rig.Init( 160, 90 ) )
+			return 1;
+		rig.plugin.SetClockScaleForTest( 0.0 );// undecided: the plugin's own vote, as in a host
+		rig.Set( PT_SN_SPEED, 0.5f );           // 20 days a second
+		const double base  = 88113550.0;
+		const int instants = 40;
+		std::vector< double > hostNow( instants ), days( instants );
+		std::vector< size_t > meteors( instants );
+		std::vector< int > active( instants );
+		bool ok          = true;
+		const auto start = std::chrono::steady_clock::now();
+		for( int i = 0; i < instants; ++i )
+		{
+			std::this_thread::sleep_until( start + std::chrono::microseconds( static_cast< long long >( i * 1e6 / 60.0 ) ) );
+			if( i == 1 )
+			{
+				rig.Set( PT_SUPERNOVA, 1.0f );
+				rig.Set( PT_FIRE_METEOR, 1.0f );
+			}
+			const double ms = base + i * 1000.0 / 60.0;
+			for( int draw = 0; draw < 3; ++draw )
+			{
+				rig.plugin.SetTime( ms );
+				glBindFramebuffer( GL_FRAMEBUFFER, rig.outputFBO );
+				glViewport( 0, 0, rig.width, rig.height );
+				glClear( GL_COLOR_BUFFER_BIT );
+				ok = ok && rig.plugin.ProcessOpenGL( &rig.process ) == FF_SUCCESS;
+			}
+			glFinish();
+			if( i == 1 )
+			{
+				rig.Set( PT_SUPERNOVA, 0.0f );
+				rig.Set( PT_FIRE_METEOR, 0.0f );
+			}
+			const Supernova& nova = rig.plugin.EventsForTest().Nova();
+			hostNow[ i ]          = rig.plugin.HostNow();
+			days[ i ]             = nova.days;
+			active[ i ]           = nova.active ? 1 : 0;
+			meteors[ i ]          = rig.plugin.EventsForTest().Meteors().size();
+		}
+		int switchAt = -1;
+		for( int i = 1; i < instants && switchAt < 0; ++i )
+			if( hostNow[ i ] > 1000.0 )
+				switchAt = i;
+		const double want = ( base + ( instants - 1 ) * 1000.0 / 60.0 ) / 1000.0;
+		Check( ok && switchAt > 1 && switchAt <= 12 && std::fabs( hostNow.back() - want ) < 1e-6,
+		       fmt( "%s: the vote settled on milliseconds at instant %d of %d; the clock %.4f s against Resolume's %.4f", who, switchAt, instants, hostNow.back(), want ) );
+		if( switchAt <= 1 )
+			continue;
+		// One step lost at the switch (the camera's dt is 0 there), the rest 1/60 s each.
+		const double expected = SupernovaSpeedFromParam( 0.5f ) * ( instants - 3 ) / 60.0;
+		Check( active.back() == 1 && std::fabs( days.back() - expected ) < 0.25 * expected,
+		       fmt( "%s: the supernova pressed before the switch still shines after it: %s, day %.2f at the end (about %.2f)", who,
+		            active.back() ? "active" : "GONE", days.back(), expected ) );
+		const double across = days[ switchAt ] - days[ switchAt - 1 ];
+		Check( active[ switchAt ] == 1 && across >= 0.0 && across <= SupernovaSpeedFromParam( 0.5f ) * 0.1,
+		       fmt( "%s: across the switch its day moved %.3g (at most a clamped frame's, %.1f)", who, across, SupernovaSpeedFromParam( 0.5f ) * 0.1 ) );
+		Check( meteors[ switchAt ] >= 1, fmt( "%s: the meteor fired before the switch is still in the sky at it (%zu meteors)", who, meteors[ switchAt ] ) );
+	}
+	return Verdict();
+}
+
+//===========================================================================
+// --events: the meteors and the supernova on their own clock.
+//
+// SN Speed is a rate: moving it changes how fast the light curve runs from
+// where it is, never where it is. And a host's clock that steps back or leaps
+// moves the events no further than it moves the camera (a step back holds
+// them; a leap is clamped to a tenth of a second). v0.1.0 read the day as the
+// time since the press times the speed and ran the meteors on the host's raw
+// time: a move of SN Speed from 20 to 200 days a second at day 40 put the
+// supernova at day 403, down to 2 ran it back to day 4, a step back ran it
+// backwards and hid every meteor until the clock caught up.
+//===========================================================================
+int runEvents( const Perturb& )
+{
+	std::printf( "\n=== events: SN Speed sets the light curve's rate, not its day; a host clock stepping back or leaping moves the events no further than the camera\n" );
+	{
+		Rig rig;
+		if( !rig.Init( 160, 90 ) )
+			return 1;
+		rig.Set( PT_SN_SPEED, 0.5f );// 20 days a second
+		rig.Render( 1 );
+		rig.Press( PT_SUPERNOVA );
+		rig.Render( 120 );
+		const auto day   = [ & ] { return rig.plugin.EventsForTest().Nova().days; };
+		const double d0  = day();
+		Check( std::fabs( d0 - 40.0 ) < 1e-6, fmt( "two seconds at 20 days a second: day %.4f (want 40)", d0 ) );
+		rig.Set( PT_SN_SPEED, 1.0f );// 200
+		rig.Render( 1 );
+		const double d1 = day();
+		Check( std::fabs( d1 - d0 - 200.0 / 60.0 ) < 1e-6, fmt( "SN Speed to 200 a second at day %.1f: the next frame is day %.3f (want %.3f)", d0, d1, d0 + 200.0 / 60.0 ) );
+		rig.Set( PT_SN_SPEED, 0.0f );// 2
+		rig.Render( 1 );
+		const double d2 = day();
+		Check( std::fabs( d2 - d1 - 2.0 / 60.0 ) < 1e-6, fmt( "SN Speed down to 2 a second: day %.3f, still growing (want %.3f)", d2, d1 + 2.0 / 60.0 ) );
+		rig.frame -= 31;// the host steps back half a second
+		rig.Render( 1 );
+		const double d3 = day();
+		Check( d3 >= d2 && d3 - d2 < 1e-9, fmt( "the host steps back 0.5 s: the day holds at %.3f (it was %.3f)", d3, d2 ) );
+		rig.frame += 180;// and leaps three seconds
+		rig.Render( 1 );
+		const double d4 = day();
+		Check( d4 >= d3 && d4 - d3 <= 2.0 * 0.1 + 1e-9, fmt( "the host leaps 3 s: the day moves %.3f, no more than a clamped frame's %.1f", d4 - d3, 2.0 * 0.1 ) );
+	}
+	{
+		// A meteor fired, then the host steps back to before it: still in the sky.
+		Bench b;
+		if( !b.Start( 160, 90, emptyTarget(), shaders::kHookRawSprites ) )
+			return 1;
+		b.rig.Render( 1 );
+		b.rig.Press( PT_FIRE_METEOR );
+		b.rig.Render( 20 );
+		const auto light = [ & ] {
+			const Floats out = b.rig.Output();
+			double sum       = 0.0;
+			for( size_t i = 0; i < out.size(); i += 4 )
+				sum += luma( &out[ i ] );
+			return sum;
+		};
+		const double before = light();
+		b.rig.frame -= 31;
+		b.rig.Render( 1 );
+		const double after = light();
+		Check( before > 0.0 && after > 0.5 * before, fmt( "a meteor fired 20 frames ago, the host steps back 0.5 s, to before it: still drawn, %.3g of its light (0 if it vanished)", after / std::max( before, 1e-30 ) ) );
+	}
+	return Verdict();
+}
+
+//===========================================================================
+// --seedsweep: moving Seed on a generative target costs a scene a frame, not
+// two palettes.
+//
+// Every step of Seed (a thousand over its range) is a new scene. v0.1.0 keyed
+// the telescope's palette on the scene, so each step built the palette and
+// the Hubble reference again (BuildPalette, a few ms each) and re-uploaded
+// five tables, though the mix they are built from had not changed: about 6 ms
+// of CPU a frame for as long as Seed moved. Measured as this thread's CPU time
+// in ProcessOpenGL, the median of 60 frames with Seed still and of 60 with it
+// stepping a thousandth a frame.
+//===========================================================================
+int runSeedSweep( const Perturb& )
+{
+	std::printf( "\n=== seedsweep: moving Seed on a generative target rebuilds the scene, not the palette\n" );
+	Rig rig;
+	if( !rig.Init( 160, 90 ) )
+		return 1;
+	std::string error;
+	if( !applySetting( rig.plugin, "Target=Gen Nebula", error ) )
+	{
+		Check( false, error );
+		return Verdict();
+	}
+	rig.Set( PT_SEED, 0.2f );
+	rig.Render( 10 );
+	glFinish();
+	const auto cpuMs = [] {
+		timespec ts {};
+		clock_gettime( CLOCK_THREAD_CPUTIME_ID, &ts );
+		return ts.tv_sec * 1e3 + ts.tv_nsec * 1e-6;
+	};
+	std::vector< double > still, moving;
+	for( int pass = 0; pass < 2; ++pass )
+		for( int i = 0; i < 60; ++i )
+		{
+			if( pass == 1 )
+				rig.Set( PT_SEED, 0.3f + 0.001f * static_cast< float >( i ) );
+			const double a = cpuMs();
+			rig.Render( 1 );
+			const double b = cpuMs();
+			glFinish();
+			( pass == 0 ? still : moving ).push_back( b - a );
+		}
+	std::sort( still.begin(), still.end() );
+	std::sort( moving.begin(), moving.end() );
+	const double s = still[ still.size() / 2 ], m = moving[ moving.size() / 2 ];
+	Check( m - s < 1.0, fmt( "the median frame's CPU: %.2f ms with Seed still, %.2f ms with it stepping a frame (limit: still + 1 ms)", s, m ) );
+	return Verdict();
+}
+
+//===========================================================================
 // The registry.
 //===========================================================================
 struct CheckEntry
@@ -1278,6 +1812,11 @@ const std::vector< CheckEntry >& checks()
 		{ "resize", runResize, false },
 		{ "alpha", runAlpha, false },
 		{ "targets", runTargets, false },
+		{ "glstate", runGLState, false },
+		{ "diag", runDiag, false },
+		{ "hostclock", runHostClock, false },
+		{ "events", runEvents, false },
+		{ "seedsweep", runSeedSweep, false },
 	};
 	return list;
 }

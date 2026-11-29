@@ -27,7 +27,8 @@
 namespace sidereal::diag
 {
 
-/// Open the log file and record the plugin build, once per process.
+/// Make the log folder and record the plugin build, once per process. Called
+/// from InitGL, never from a constructor: Arena wants those in microseconds.
 void init();
 
 void info( const std::string& message );

@@ -209,7 +209,11 @@ step "Checks (this Mac's GPU)"
 # check runs at 1280x720 and 320x180 itself, except psf (1920x1080 and
 # 3840x2160: the core is under a pixel at CI's raster) and spikes (1280x720:
 # a spike's 1 / r^2 needs a few dozen pixels); AGENTS.md says why, check by check.
-CHECKS="photons strata psf spikes reddening parallax lens echo meteor state resize alpha targets"
+# Then the host's side: GL state, the constructor and the log folder (--diag
+# must be its process's first InitGL, which running each check on its own
+# gives it), Resolume's millisecond clock paced on the wall, the events' clock,
+# and what moving Seed costs.
+CHECKS="photons strata psf spikes reddening parallax lens echo meteor state resize alpha targets glstate diag hostclock events seedsweep"
 for check in $CHECKS hardness extinction cosmology supernova meteorcurve palette names; do
 	if out=$( "$SDTEST" --$check 2>&1 ); then
 		printf '   ok   sdtest --%s: %s checks\n' "$check" "$( printf '%s\n' "$out" | grep -c '^  ok' )"
@@ -289,6 +293,30 @@ done
 rm -f "$raw" "$cues" "$out"
 
 #---------------------------------------------------------------------------
+step "Repeat draws"
+#---------------------------------------------------------------------------
+# Resolume draws each instant two or more times (preview, output, thumbnails)
+# with SetTime repeating the same time. Anything stepped per call rather than
+# per elapsed time would run fast and make the three disagree. The same film
+# with every frame drawn once and three times at one host time, both plugins,
+# with everything that moves moving -- drift, flow, fly, a meteor shower, a
+# pressed meteor and a supernova -- must be the same bytes.
+cues=$( mktemp ); once=$( mktemp ); thrice=$( mktemp )
+printf '10 Fire Meteor 1\n11 Fire Meteor 0\n20 Supernova 1\n21 Supernova 0\n' > "$cues"
+for flavour in "" "--over"; do
+	label=${flavour:-source}
+	args=( $flavour --film 120 --size 160x90 --script "$cues" --set "Target=Gen Starfield" --set "Meteors=1" --set "Drift=1"
+	       --set "Flow=1" --set "Fly=0.5" --set "SN Speed=1" )
+	"$SDTEST" "${args[@]}" > "$once" 2>/dev/null || fail "$label: the film drawn once did not render"
+	"$SDTEST" "${args[@]}" --repeat 3 > "$thrice" 2>/dev/null || fail "$label: the film drawn three times did not render"
+	frame=$(( 160 * 90 * 4 ))
+	cmp -s <( head -c "$frame" "$once" ) <( tail -c "$frame" "$once" ) && fail "$label: the film's first and last frames are the same: nothing moved"
+	cmp -s "$once" "$thrice" || fail "$label: 120 frames drawn three times each are not the frames drawn once ($( cmp "$once" "$thrice" | head -1 ))"
+	echo "ok   $label: 120 frames, each drawn once and three times at one host time, the same $( wc -c < "$once" | tr -d ' ' ) bytes"
+done
+rm -f "$cues" "$once" "$thrice"
+
+#---------------------------------------------------------------------------
 step "Negative controls"
 #---------------------------------------------------------------------------
 # Every check above, against a model that is deliberately wrong, required to
@@ -310,6 +338,23 @@ step "Dead controls"
 #---------------------------------------------------------------------------
 # The only thing that catches a uniform whose name does not match the C++.
 python3 tools/sweep.py --build "$BUILD" || fail "a dead control"
+
+#---------------------------------------------------------------------------
+step "Arena presets"
+#---------------------------------------------------------------------------
+# The XML compiled into both plugins (presets/arena/**.xml) must be what
+# presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	printf '   ok   presets/arena/**.xml agrees with presets/arena.json\n'
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
+
 
 #---------------------------------------------------------------------------
 step "Cost"

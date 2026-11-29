@@ -145,7 +145,13 @@ void Events::Advance( double now, double dt, const EventInputs& in, uint32_t see
 		nova.active = true;
 		nova.x      = in.snX;
 		nova.y      = in.snY;
-		nova.days   = ( now - novaStart ) * in.daysPerSecond;
+		// SN Speed is a rate: how fast the light curve runs from here, not where
+		// it has got to. v0.1.0 read the day as the time since the press times
+		// the speed, so moving SN Speed mid-flight jumped the supernova (20 to
+		// 200 days a second at day 40 put it at day 400, past its remnant's
+		// growth) and turning it down ran it backwards to the rise.
+		if( !in.supernova )
+			nova.days += dt * in.daysPerSecond;
 		nova.flux   = static_cast< float >( kPeakFlux * physics::SupernovaLight( nova.days ) );
 		nova.temperature = static_cast< float >( physics::SupernovaTemperature( nova.days ) );
 		const double age   = nova.days / kSedovDays;

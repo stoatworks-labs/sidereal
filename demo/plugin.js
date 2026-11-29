@@ -66,10 +66,11 @@
  * frame advances more than a tenth of a second. Paused, nothing flows or drifts.
  *
  * **The tables are built once per telescope and target mix.** The plugin
- * rebuilds its palette when the instrument or the target changes, and builds a
- * second one (Hubble Narrow) each time to normalise the stars' brightness;
- * BuildPalette is a pure function of the instrument and the mix, so the port
- * keeps what it has built and hands back the same tables. The angular diameter
+ * rebuilds its palette when the instrument or the target's mix changes (not
+ * when only the scene does: a Seed step on a generative target keeps both),
+ * and keeps a second one (Hubble Narrow at that mix) to normalise the stars'
+ * brightness; BuildPalette is a pure function of the instrument and the mix,
+ * so the port also keeps what it has built and hands back the same tables. The angular diameter
  * distances the composite reads (33 Simpson integrals the plugin does every
  * frame) are likewise computed once.
  *
@@ -1743,7 +1744,8 @@ class Events {
       nova.active = true;
       nova.x = input.snX;
       nova.y = input.snY;
-      nova.days = (now - this.novaStart) * input.daysPerSecond;
+      // SN Speed is a rate: how fast the light curve runs from here (Events.cpp).
+      if (!input.supernova) nova.days += dt * input.daysPerSecond;
       nova.flux = f32(Events.kPeakFlux * SupernovaLight(nova.days));
       nova.temperature = f32(SupernovaTemperature(nova.days));
       const age = nova.days / Events.kSedovDays;
@@ -1829,6 +1831,11 @@ function DistanceTable() {
 
 const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
+/** Two mixes the same, field for field: the palette depends on nothing else. */
+const sameMix = (a, b) =>
+  a !== null && b !== null && a.line.length === b.line.length && a.line.every((v, i) => v === b.line[i])
+  && a.star === b.star && a.starTemp === b.starTemp && a.dust === b.dust && a.dustTemp === b.dustTemp;
+
 class SiderealFrames {
   constructor(isEffect) {
     this.isEffect = isEffect;
@@ -1842,8 +1849,10 @@ class SiderealFrames {
 
     this.target = null;
     this.sceneKey = -1;
-    this.paletteScene = -2;
     this.palette = { instrument: -1, filterCount: 0 };
+    this.paletteMix = null;
+    this.reference = null;
+    this.referenceMix = null;
     this.elementCount = 0;
     this.sourceCount = 0;
     this.spriteCount = 0;
@@ -1874,6 +1883,9 @@ class SiderealFrames {
 
     this.now = 0.0;
     this.lastNow = -1.0;
+    this.eventTime = 0.0;
+    this.eventOffset = 0.0;
+    this.eventClockStarted = false;
   }
 
   /** SetById: SetFloatParameter for a control by what it is. One this plugin does not declare has no host index. */
@@ -1933,8 +1945,9 @@ class SiderealFrames {
   }
 
   rebuildPalette(instrument, uploads) {
-    if (this.palette.instrument === instrument && this.palette.filterCount > 0 && this.paletteScene === this.sceneKey) return;
-    this.paletteScene = this.sceneKey;
+    // Keyed on what the palette is built from, the instrument and the mix (Sidereal.cpp).
+    if (this.palette.instrument === instrument && this.palette.filterCount > 0 && sameMix(this.paletteMix, this.target.mix)) return;
+    this.paletteMix = this.target.mix;
     const t = this.target;
     const palette = BuildPalette(instrument, t.mix);
     this.palette = palette;
@@ -1949,7 +1962,11 @@ class SiderealFrames {
       }
     }
     uploads.push({ name: 'star', format: 'R32F', width: kTempSamples, height: 8, data: stars, linear: true });
-    const reference = BuildPalette(I.HUBBLE_NARROW, t.mix);
+    if (this.reference === null || !sameMix(this.referenceMix, t.mix)) {
+      this.reference = BuildPalette(I.HUBBLE_NARROW, t.mix);
+      this.referenceMix = t.mix;
+    }
+    const reference = this.reference;
     this.starGain = (kStarGain * lum(DisplayOfContinuum(reference, 0, 5800.0, 0.0))) / max2(lum(DisplayOfContinuum(palette, 0, 5800.0, 0.0)), 1e-30);
     this.continuumNorm = 1.0 / max2(lum(DisplayOfContinuum(palette, 0, 6000.0, 0.0)), 1e-30);
     this.scatterNorm = 1.0 / max2(lum(DisplayOfContinuum(palette, 1, 10000.0, 0.0)), 1e-30);
@@ -2124,7 +2141,7 @@ class SiderealFrames {
     const aspect = width / height;
     for (const m of this.events.meteors) {
       if (data.length / 16 >= kMaxSprites) break;
-      const elapsed = (this.now - m.start) / m.duration;
+      const elapsed = (this.eventTime - m.start) / m.duration;
       if (elapsed < 0.0) continue;
       const sig = max2(1.2 * raster, kPixelSigma);
       const x0 = kMeteorStartX;
@@ -2320,7 +2337,18 @@ class SiderealFrames {
     const uploads = [];
 
     this.now = now;
-    const dt = this.lastNow >= 0.0 ? clamp(this.now - this.lastNow, 0.0, kMaxFrameDelta) : 0.0;
+    // The events' clock: the host's, moved only as far as the camera moves
+    // (Sidereal.cpp says why). The offset is exactly 0 on a steady clock.
+    let dt = 0.0;
+    if (this.lastNow >= 0.0) {
+      const step = this.now - this.lastNow;
+      dt = clamp(step, 0.0, kMaxFrameDelta);
+      this.eventOffset += dt - step;
+    } else {
+      this.eventOffset = this.eventClockStarted ? this.eventTime - this.now : 0.0;
+    }
+    this.eventClockStarted = true;
+    this.eventTime = this.now + this.eventOffset;
     this.lastNow = this.now;
     this.frameDt = dt;
 
@@ -2344,7 +2372,7 @@ class SiderealFrames {
     };
     this.meteorPresses = 0;
     this.novaWanted = false;
-    this.events.Advance(this.now, dt, events, this.sceneKey >>> 0);
+    this.events.Advance(this.eventTime, dt, events, this.sceneKey >>> 0);
 
     const field = this.fieldUniforms(input);
     const light = this.lightUniforms();

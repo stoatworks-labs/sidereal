@@ -26,6 +26,7 @@
 */
 
 #include "Controls.h"
+#include "Diag.h"
 #include "Events.h"
 #include "Physics.h"
 #include "Scene.h"
@@ -50,6 +51,9 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <sys/stat.h>
+#include <thread>
+#include <time.h>
 #include <unistd.h>
 #include <vector>
 
@@ -344,6 +348,10 @@ Floats readTexture( GLuint texture, int width, int height )
 //---------------------------------------------------------------------------
 // A rig: the real plugin, a float output framebuffer, a synthetic clock.
 //---------------------------------------------------------------------------
+/// `--repeat N`: every frame drawn N times at the same host time, as Resolume
+/// draws each instant for its preview, its output and its thumbnails.
+int g_repeat = 1;
+
 struct Rig
 {
 	SiderealPlugin plugin;
@@ -352,6 +360,7 @@ struct Rig
 	GLuint sourceTexture = 0, outputTexture = 0, outputFBO = 0;
 	int frame  = 0;
 	double fps = 60.0;
+	int repeat = g_repeat;///< draws of each instant, at one host time
 	std::function< void( int ) > beforeFrame;
 
 	ProcessOpenGLStruct process    = {};
@@ -455,14 +464,17 @@ struct Rig
 				beforeFrame( frame );
 			plugin.SetTime( Seconds( frame ) );
 			++frame;
-			glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
-			glViewport( 0, 0, width, height );
-			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-			glClear( GL_COLOR_BUFFER_BIT );
-			if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+			for( int draw = 0; draw < std::max( repeat, 1 ); ++draw )
 			{
-				std::fprintf( stderr, "ProcessOpenGL failed\n" );
-				return false;
+				glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+				glViewport( 0, 0, width, height );
+				glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+				glClear( GL_COLOR_BUFFER_BIT );
+				if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+				{
+					std::fprintf( stderr, "ProcessOpenGL failed\n" );
+					return false;
+				}
 			}
 		}
 		return true;
@@ -782,7 +794,8 @@ int main( int argc, char** argv )
 			             "  --list            every parameter and its default\n"
 			             "  --pipe            raw RGBA frames in on stdin, out on stdout\n"
 			             "  --film N          N frames, raw RGBA on stdout\n"
-			             "  --script PATH     cues for --pipe/--film: 'frame Name value'\n\n"
+			             "  --script PATH     cues for --pipe/--film: 'frame Name value'\n"
+			             "  --repeat N        draw every frame N times at the same host time (Resolume's preview, output, thumbnails)\n\n"
 			             "  checks: see tools/verify.sh;  --negative   --bench\n"
 			             "  --offline         the checks and negative controls that need no GL context (CI)\n" );
 			return 0;
@@ -801,6 +814,8 @@ int main( int argc, char** argv )
 			frames = std::atoi( argv[ ++i ] );
 		else if( argument == "--fps" && hasNext )
 			fps = std::strtod( argv[ ++i ], nullptr );
+		else if( argument == "--repeat" && hasNext )
+			g_repeat = std::max( 1, std::atoi( argv[ ++i ] ) );
 		else if( argument == "--at" && i + 2 < argc )
 		{
 			const int at = std::atoi( argv[ ++i ] );
