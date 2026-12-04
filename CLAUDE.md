@@ -166,7 +166,7 @@ gain rule (`physics::BuildPalette` and each target's `Mix`), the continuum norma
   presets listed and recalled exactly (`arena_presets.py check`) and drawn as stills
   (`shots`), never checked moving. The Windows build is gated in Arena on win-lab
   (plugin-bench's `arena/expect/sidereal.json`; v0.1.0 passed). v0.1.1 on Windows:
-  WINDOWS_PENDING.
+  Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 11 presets exactly; the gate passed 15 checks and failed none (2 skipped).
 - No OpenFX port, no Preset control (the eleven presets are Arena-only), no audio drive.
 
 ## Diagnostics

@@ -7,7 +7,7 @@
 > loaded by [oxbow](https://github.com/stoatworks-labs/oxbow), a real FFGL host that is not
 > Resolume. On Windows the fleet's gate loaded both plugins of v0.1.0 in Resolume Arena 7.27.1 on a
 > software renderer, checked their controls and rendered through them; v0.1.1 on Windows:
-> WINDOWS_PENDING. No one has played a show with it. What's measured is measured by an offline harness that
+> Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 11 presets exactly; the gate passed 15 checks and failed none (2 skipped). No one has played a show with it. What's measured is measured by an offline harness that
 > drives the real plugin class in a headless GL context on a synthetic clock, on this Mac's
 > GPU at two rasters, and reads the light back out of the plugin's own buffers and pixels.
 > Along a ray from a star, the gas's recombination light adds up to **0.996** and **1.001**
@@ -329,7 +329,7 @@ macOS figures only.
 
 ### In Resolume, on Windows
 
-v0.1.1 on Windows: WINDOWS_PENDING.
+v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 11 presets exactly; the gate passed 15 checks and failed none (2 skipped).
 
 For v0.1.0, the fleet's Arena gate (`plugin-bench`, on win-lab: Resolume Arena 7.27.1 under Mesa's llvmpipe
 software renderer) took CI's build of the release code: both DLLs load, both plugins register

@@ -49,7 +49,7 @@ Whirlpool). Bottom right, Webb's First Deep Field (Target First Deep). Each pane
 > still pictures, 24 of the source's 25 testable controls and 27 of the Over's 28 moved the picture;
 > Meteors came and went too sparsely to call, and the controls that act only on meteors or a
 > supernova can't show in a still. Software rendering says nothing about a GPU or about speed.
-> v0.1.1 on Windows: WINDOWS_PENDING.
+> v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 11 presets exactly; the gate passed 15 checks and failed none (2 skipped).
 >
 > How the pictures compare with the real releases is a judgement, not a measurement. The Pillars
 > through Hubble, the Horsehead and the Whirlpool land well; the Pillars through Webb come out grey
@@ -888,7 +888,7 @@ host's back afterwards, so nothing the host leaves bound changes the picture.
 - **In Resolume on macOS, only driven through Arena's REST API.** v0.1.1 loads in Arena 7.29 and its
   eleven presets are listed, recalled exactly and drawn as stills; nobody has watched it moving in
   Arena's window, and the v0.1.1 fixes are proven by the harness, not in Resolume. Otherwise it has
-  run in `oxbow`. For Windows, see the box at the top; v0.1.1 on Windows: WINDOWS_PENDING.
+  run in `oxbow`. For Windows, see the box at the top; v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 11 presets exactly; the gate passed 15 checks and failed none (2 skipped).
 - **On a Mac, only ever run on an Apple M4 Max** and Apple's software renderer, although the macOS
   build has an Intel slice.
 - **The pictures are like the releases, not copies.** Each telescope's colour comes from its real

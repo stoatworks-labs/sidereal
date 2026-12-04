@@ -28,7 +28,7 @@ sixteen. Both decided without asking, as the brief says; cheap to change before 
 Public at github.com/stoatworks-labs/sidereal, released at **v0.1.0** on 2026-10-25. **v0.1.1**
 adds Arena-native presets (eleven, *Arena-native presets* below) and the fixes under *Resolume's
 habits, found for v0.1.1* in the traps. On macOS Resolume has only driven it through its REST
-API (the presets); v0.1.1 on Windows: WINDOWS_PENDING.
+API (the presets); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 11 presets exactly; the gate passed 15 checks and failed none (2 skipped).
 
 ## The model
 
@@ -539,4 +539,4 @@ In Resolume on macOS, only driven through Arena's REST API (the presets, above):
 fixes are proven by the harness against what Arena does, not watched in Arena. No OpenFX port,
 Preset control or audio drive. Released as v0.1.0 (public repo, site page and user guide);
 v0.1.1 is next. The Windows build is gated in Arena on win-lab by plugin-bench's
-`arena/expect/sidereal.json` (v0.1.0 passed); v0.1.1 on Windows: WINDOWS_PENDING.
+`arena/expect/sidereal.json` (v0.1.0 passed); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 11 presets exactly; the gate passed 15 checks and failed none (2 skipped).
