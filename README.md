@@ -45,15 +45,15 @@ one second in).</sub>
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/sidereal/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/sidereal/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`sidereal-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/sidereal/releases/download/v0.1.0/sidereal-0.1.0-macos-universal.dmg) | 718 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`sidereal-macos-universal.zip`](https://github.com/stoatworks-labs/sidereal/releases/latest/download/sidereal-macos-universal.zip) | 637 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`sidereal-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/sidereal/releases/download/v0.1.1/sidereal-0.1.1-macos-universal.dmg) | 810 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`sidereal-macos-universal.zip`](https://github.com/stoatworks-labs/sidereal/releases/latest/download/sidereal-macos-universal.zip) | 716 KB |
 
 </details>
 
@@ -62,8 +62,8 @@ one second in).</sub>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`sidereal-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/sidereal/releases/download/v0.1.0/sidereal-0.1.0-windows-x86_64-setup.exe) | 291 KB |
-| x64 · .zip archive | [`sidereal-windows-x86_64.zip`](https://github.com/stoatworks-labs/sidereal/releases/latest/download/sidereal-windows-x86_64.zip) | 350 KB |
+| x64 · .exe installer | [`sidereal-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/sidereal/releases/download/v0.1.1/sidereal-0.1.1-windows-x86_64-setup.exe) | 338 KB |
+| x64 · .zip archive | [`sidereal-windows-x86_64.zip`](https://github.com/stoatworks-labs/sidereal/releases/latest/download/sidereal-windows-x86_64.zip) | 404 KB |
 
 </details>
 
